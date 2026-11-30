@@ -59,6 +59,8 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -75,15 +77,18 @@ import org.zotero.android.uicomponents.Drawables
 import org.zotero.android.uicomponents.Strings
 import org.zotero.android.uicomponents.theme.CustomTheme
 import org.zotero.android.uicomponents.foundation.safeStringResource
-import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlin.math.sqrt
 
-private val TOOLBAR_CHROME_HEIGHT = 268.dp
+private val TOOLBAR_VERTICAL_TOP_PADDING = 4.dp
+private val TOOLBAR_VERTICAL_BOTTOM_PADDING = 8.dp
 private val TOOLBAR_TOOL_HEIGHT = 40.dp
+private val TOOLBAR_TOOL_OPTIONS_HEIGHT = 48.dp
+private val TOOLBAR_VERTICAL_SEPARATOR_HEIGHT = 48.dp
+private const val TOOLBAR_VERTICAL_ACTION_COUNT = 3
 private val TOOLBAR_ITEM_SIZE = 48.dp
 private val TOOLBAR_MARGIN = 16.dp
 private val TOOLBAR_PINNED_CONTENT_HEIGHT = 64.dp
+private val TOOLBAR_TOP_ZONE_EXTRA = 150.dp
 private val PLACEHOLDER_DASH_WIDTH = 3.dp
 private val PLACEHOLDER_DASH_ON = 6.dp
 private val PLACEHOLDER_DASH_OFF = 3.dp
@@ -171,14 +176,44 @@ internal fun pinnedToolbarHeight(): Dp {
     return with(density) { topSystemInset().getTop(density).toDp() } + TOOLBAR_PINNED_CONTENT_HEIGHT
 }
 
-private fun toolbarHeight(toolCount: Int): Dp {
-    return TOOLBAR_CHROME_HEIGHT + TOOLBAR_TOOL_HEIGHT * toolCount
+private class RootPositions {
+    var toolbar: Offset = Offset.Zero
+    var handle: Offset = Offset.Zero
 }
 
-private fun distanceToRect(point: Offset, topLeft: Offset, size: Size): Float {
-    val dx = max(max(topLeft.x - point.x, 0f), point.x - (topLeft.x + size.width))
-    val dy = max(max(topLeft.y - point.y, 0f), point.y - (topLeft.y + size.height))
-    return sqrt(dx * dx + dy * dy)
+private fun toolbarHeight(toolCount: Int, hasToolOptions: Boolean): Dp {
+    return TOOLBAR_VERTICAL_TOP_PADDING +
+            TOOLBAR_TOOL_HEIGHT * toolCount +
+            (if (hasToolOptions) TOOLBAR_TOOL_OPTIONS_HEIGHT else 0.dp) +
+            TOOLBAR_VERTICAL_SEPARATOR_HEIGHT +
+            TOOLBAR_TOOL_HEIGHT * TOOLBAR_VERTICAL_ACTION_COUNT +
+            TOOLBAR_TOOL_HEIGHT +
+            TOOLBAR_VERTICAL_BOTTOM_PADDING
+}
+
+private fun positionForFinger(
+    finger: Offset,
+    pinnedBottomY: Float,
+    topBottomY: Float,
+    startX: Float,
+    width: Float,
+    topZoneExtra: Float,
+    sideZoneWidth: Float,
+    isPinnedAvailable: Boolean,
+): ReaderToolbarPosition {
+    if (finger.y < topBottomY) {
+        return if (isPinnedAvailable && finger.y < pinnedBottomY) {
+            ReaderToolbarPosition.Pinned
+        } else {
+            ReaderToolbarPosition.Top
+        }
+    }
+    val x = finger.x - startX
+    if (finger.y < topBottomY + topZoneExtra) {
+        if (x > sideZoneWidth && x < width - sideZoneWidth) return ReaderToolbarPosition.Top
+        return if (x <= sideZoneWidth) ReaderToolbarPosition.Start else ReaderToolbarPosition.End
+    }
+    return if (x > width / 2f) ReaderToolbarPosition.End else ReaderToolbarPosition.Start
 }
 
 /**
@@ -250,7 +285,10 @@ internal fun BoxScope.ReaderAnnotationCreationToolbar(
         } else {
             htmlEpubReaderToolsList
         }
-    val verticalHeight = toolbarHeight(toolsList.size)
+    val activeTool = viewState.activeTool
+    val hasToolOptions = activeTool != null &&
+            (activeTool == ReaderAnnotationTool.eraser || viewState.toolColors[activeTool] != null)
+    val verticalHeight = toolbarHeight(toolsList.count { !it.isHidden }, hasToolOptions)
 
     val insetPx = with(density) {
         if (viewState.showSideBar && isOverlayMode) TOOLBAR_OVERLAY_SIDEBAR_INSET.toPx() else 0f
@@ -309,15 +347,14 @@ internal fun BoxScope.ReaderAnnotationCreationToolbar(
         }
     }
 
-    val currentSizeOf by rememberUpdatedState(sizeOf)
     val currentTargetOf by rememberUpdatedState(targetOf)
-    val currentAvailablePositions by rememberUpdatedState(availablePositions)
     val currentPosition by rememberUpdatedState(position)
     val currentOnPositionChange by rememberUpdatedState(onPositionChange)
     val currentOnSnapAreasChange by rememberUpdatedState(onSnapTargetAreasVisibilityChange)
 
     val offset = remember { Animatable(targetOf(position), Offset.VectorConverter) }
     var isDragging by remember { mutableStateOf(false) }
+    val rootPositions = remember { RootPositions() }
     var pointerPosition by remember { mutableStateOf(Offset.Zero) }
     var grabPoint by remember { mutableStateOf(Offset.Zero) }
     var selectedPosition by remember { mutableStateOf(position) }
@@ -330,15 +367,22 @@ internal fun BoxScope.ReaderAnnotationCreationToolbar(
         }
     }
 
-    val nearestPosition: () -> ReaderToolbarPosition = {
-        currentAvailablePositions.minBy { p ->
-            distanceToRect(
-                point = pointerPosition,
-                topLeft = currentTargetOf(p),
-                size = currentSizeOf(p)
-            )
-        }
+    val zoneExtraPx = with(density) { TOOLBAR_TOP_ZONE_EXTRA.toPx() }
+    val topBottomY = belowTopBarY + with(density) { TOOLBAR_ITEM_SIZE.toPx() }
+    val finderOfPosition: (Offset) -> ReaderToolbarPosition = { finger ->
+        positionForFinger(
+            finger = finger,
+            pinnedBottomY = pinnedHeightPx,
+            topBottomY = topBottomY,
+            startX = insetPx,
+            width = containerSize.width - insetPx,
+            topZoneExtra = zoneExtraPx,
+            sideZoneWidth = zoneExtraPx,
+            isPinnedAvailable = isPinnedAvailable,
+        )
     }
+    val currentFinderOfPosition by rememberUpdatedState(finderOfPosition)
+    val nearestPosition: () -> ReaderToolbarPosition = { currentFinderOfPosition(pointerPosition) }
 
     val onDragStart: (Offset) -> Unit = { startPoint ->
         isDragging = true
@@ -372,10 +416,13 @@ internal fun BoxScope.ReaderAnnotationCreationToolbar(
         }
     }
 
-    // The drag handle moves the toolbar immediately.
-    val handleDragModifier = Modifier.pointerInput(Unit) {
+    val handleDragModifier = Modifier.onGloballyPositioned {
+        rootPositions.handle = it.positionInRoot()
+    }.pointerInput(Unit) {
         detectDragGestures(
-            onDragStart = onDragStart,
+            onDragStart = { touchInHandle ->
+                onDragStart(touchInHandle + (rootPositions.handle - rootPositions.toolbar))
+            },
             onDrag = onDrag,
             onDragEnd = onDragEnd,
             onDragCancel = onDragCancel,
@@ -484,6 +531,7 @@ internal fun BoxScope.ReaderAnnotationCreationToolbar(
                 y = (offset.value.y - containerTopY).roundToInt(),
             )
         }
+        .onGloballyPositioned { rootPositions.toolbar = it.positionInRoot() }
         .background(
             color = snapAreaBackgroundColor,
             shape = surfaceShape
@@ -531,10 +579,9 @@ internal fun BoxScope.ReaderAnnotationCreationToolbar(
         Column(
             modifier = surfaceModifier
                 .width(TOOLBAR_ITEM_SIZE)
-                .height(verticalHeight)
                 .then(holdDragModifier)
         ) {
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(TOOLBAR_VERTICAL_TOP_PADDING))
             ReaderToolbarItems(
                 viewState = viewState,
                 viewModel = viewModel,
@@ -548,6 +595,7 @@ internal fun BoxScope.ReaderAnnotationCreationToolbar(
                     iconInt = Drawables.drag_handle,
                 )
             }
+            Spacer(modifier = Modifier.height(TOOLBAR_VERTICAL_BOTTOM_PADDING))
         }
     }
 }
@@ -621,7 +669,7 @@ private fun ReaderToolbarItems(
     if (isHorizontal) {
         Spacer(modifier = Modifier.width(TOOLBAR_HORIZONTAL_SPACER))
     } else {
-        Spacer(modifier = Modifier.height(48.dp))
+        Spacer(modifier = Modifier.height(TOOLBAR_VERTICAL_SEPARATOR_HEIGHT))
     }
 
     ToolbarTooltip(
