@@ -15,7 +15,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.realm.OrderedCollectionChangeSet
 import io.realm.RealmObjectChangeListener
 import io.realm.RealmResults
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.debounce
@@ -63,6 +65,7 @@ import org.zotero.android.database.requests.ReadItemDbRequest
 import org.zotero.android.database.requests.StorePageForItemDbRequest
 import org.zotero.android.database.requests.key
 import org.zotero.android.documentworker.DocumentWorkerController
+import org.zotero.android.pdfworker.PdfWorkerExportController
 import org.zotero.android.files.FileStore
 import org.zotero.android.helpers.FileHelper
 import org.zotero.android.helpers.formatter.iso8601DateFormatV3
@@ -162,6 +165,7 @@ class ReaderViewModel @Inject constructor(
     private val lastReadWatcher: LastReadWatcher,
     private val progressHandler: SyncProgressHandler,
     private val documentWorkerController: DocumentWorkerController,
+    private val pdfWorkerExportController: PdfWorkerExportController,
 
     stateHandle: SavedStateHandle,
 ) : BaseViewModel2<ReaderViewState, ReaderViewEffect>(ReaderViewState())  {
@@ -2262,6 +2266,65 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    fun onShareButtonTapped() {
+        updateState {
+            copy(showSharePopup = true)
+        }
+    }
+
+    fun dismissSharePopup() {
+        updateState {
+            copy(showSharePopup = false)
+        }
+    }
+
+    fun onExportPdf() {
+        dismissSharePopup()
+        triggerEffect(ReaderViewEffect.ExportPdf(this.originalFile))
+    }
+
+    fun onExportAnnotatedPdf() {
+        dismissSharePopup()
+        if (viewState.isExportingPdf) {
+            return
+        }
+        updateState {
+            copy(isExportingPdf = true)
+        }
+        viewModelScope.launch {
+            try {
+                val annotationsJson = loadPdfAnnotationsJsonForExport()
+                val exportedFile = pdfWorkerExportController.exportWithAnnotations(
+                    file = this@ReaderViewModel.originalFile,
+                    annotationsJson = annotationsJson,
+                )
+                triggerEffect(ReaderViewEffect.ExportPdf(exportedFile))
+            } catch (e: TimeoutCancellationException) {
+                Timber.e(e, "ReaderViewModel: annotated pdf export timed out")
+                triggerEffect(ReaderViewEffect.ShowPdfExportFailed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "ReaderViewModel: can't export annotated pdf")
+                triggerEffect(ReaderViewEffect.ShowPdfExportFailed)
+            } finally {
+                updateState {
+                    copy(isExportingPdf = false)
+                }
+            }
+        }
+    }
+
+    private fun loadPdfAnnotationsJsonForExport(): String {
+        val (_, items) = loadItemAnnotations() ?: throw IllegalStateException("Can't load annotations")
+        val jsons = JsonArray()
+        for (item in items) {
+            val json = item.pdfAnnotation?.second ?: continue
+            jsons.add(json)
+        }
+        return jsons.toString()
+    }
+
     fun onMoreOptionsForItemClicked() {
         annotationEditReaderKey = viewState.selectedAnnotationKey
 
@@ -2952,6 +3015,8 @@ data class ReaderViewState(
     val readingModeLoading: Boolean = false,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    val showSharePopup: Boolean = false,
+    val isExportingPdf: Boolean = false,
     ) : ViewState {
     fun isAnnotationSelected(annotationKey: String): Boolean {
         return this.selectedAnnotationKey == annotationKey
@@ -2994,6 +3059,8 @@ sealed class ReaderViewEffect : ViewEffect {
         val showAnnotationPopup: Boolean
     ) : ReaderViewEffect()
 
+    data class ExportPdf(val file: File) : ReaderViewEffect()
+    object ShowPdfExportFailed : ReaderViewEffect()
     data class OpenWebpage(val url: String) : ReaderViewEffect()
     data class OnPageChanged(val currentPage: Int) : ReaderViewEffect()
 }

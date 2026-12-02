@@ -1,7 +1,15 @@
 package org.zotero.android.screens.reader
 
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Intent
 import android.content.res.Resources
 import android.util.TypedValue
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import org.zotero.android.BuildConfig
+import org.zotero.android.uicomponents.Strings
+import java.io.File
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
@@ -166,6 +174,18 @@ internal fun ReaderScreen(
                     onOpenWebpage(consumedEffect.url)
                 }
 
+                is ReaderViewEffect.ExportPdf -> {
+                    sharePdf(activity = activity, file = consumedEffect.file)
+                }
+
+                is ReaderViewEffect.ShowPdfExportFailed -> {
+                    Toast.makeText(
+                        activity,
+                        activity.getString(Strings.errors_unknown),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+
                 is ReaderViewEffect.OnPageChanged -> {
                     thumbnailsViewModel.onPageChangedByReader(consumedEffect.currentPage)
                     scrubberViewModel.onPageChangedByReader(consumedEffect.currentPage)
@@ -299,6 +319,21 @@ internal fun ReaderScreen(
         }
     }
 
+}
+
+private fun sharePdf(activity: Activity, file: File) {
+    val uri = FileProvider.getUriForFile(activity, BuildConfig.APPLICATION_ID + ".provider", file)
+    val share = Intent(Intent.ACTION_SEND).apply {
+        setDataAndType(uri, "application/pdf")
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    val chooserIntent = Intent.createChooser(share, null)
+    val excludedApps = activity.packageManager.queryIntentActivities(share, 0)
+        .filter { it.activityInfo.packageName == activity.packageName }
+        .map { ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
+    chooserIntent.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, excludedApps.toTypedArray())
+    activity.startActivity(chooserIntent)
 }
 
 @Composable

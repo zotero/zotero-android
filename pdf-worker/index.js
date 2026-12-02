@@ -30,7 +30,7 @@ var pdfWorkerURL;
 
 const recognizerUrl = "https://services.zotero.org/recognizer";
 
-function recognizePdf(isDebug, pdfFileUrl, pdfFileName) {
+function configureWorkerUrls(isDebug) {
     if (isDebug) {
         pdfReaderCMapsURL = "file:///data/data/org.zotero.android.debug/files/pdf-worker/cmaps/";
         pdfReaderStandardFontsURL = "file:///data/data/org.zotero.android.debug/files/pdf-worker/standard_fonts/";
@@ -42,8 +42,16 @@ function recognizePdf(isDebug, pdfFileUrl, pdfFileName) {
 
         pdfWorkerURL = "file:///data/data/org.zotero.android/files/pdf-worker/worker.js";
     }
+}
 
+function recognizePdf(isDebug, pdfFileUrl, pdfFileName) {
+    configureWorkerUrls(isDebug);
     window.retrieveMetadata(pdfFileUrl, pdfFileName);
+}
+
+function exportPdf(isDebug, requestId, pdfFileUrl, annotationsJson) {
+    configureWorkerUrls(isDebug);
+    window.exportAnnotatedPdf(requestId, pdfFileUrl, annotationsJson);
 }
 
 window.addEventListener('DOMContentLoaded', function() {

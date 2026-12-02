@@ -557,6 +557,12 @@ class FileStore @Inject constructor (
         return folderPath
     }
 
+    fun pdfExportDirectory(): File {
+        val folderPath = File(getRootDirectory(), "pdf-export")
+        folderPath.mkdirs()
+        return folderPath
+    }
+
     fun sdtCacheDirectory(): File {
         val folderPath = File(getRootDirectory(), "sdt-cache")
         folderPath.mkdirs()
