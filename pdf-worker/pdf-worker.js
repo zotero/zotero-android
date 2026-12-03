@@ -109,7 +109,7 @@ class PDFWorker {
 				try {
 					if (message.action === 'FetchStandardFontData') {
 						const arrayBuffer = await fetchLocal(this.config.pdfReaderStandardFontsURL + message.data);
-						respData = arrayBuffer;
+						respData = new Uint8Array(arrayBuffer);
 					}
 				}
 				catch (e) {
@@ -123,6 +123,20 @@ class PDFWorker {
 		this._worker.addEventListener('error', (event) => {
 			console.log(`PDF Web Worker error (${event.filename}:${event.lineno}): ${event.message}`);
 		});
+	}
+
+	async export(buf, annotations, isPriority, password) {
+		return this._enqueue(async () => {
+			try {
+				var result = await this._query('export', { buf, annotations, password }, [buf]);
+			}
+			catch (e) {
+				let error = new Error(`Worker 'export' failed: ${JSON.stringify({ error: e.message })}`);
+				console.log(error);
+				throw error;
+			}
+			return result.buf;
+		}, isPriority);
 	}
 
 	/**

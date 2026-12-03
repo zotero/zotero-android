@@ -15,7 +15,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.realm.OrderedCollectionChangeSet
 import io.realm.RealmObjectChangeListener
 import io.realm.RealmResults
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.debounce
@@ -63,6 +65,7 @@ import org.zotero.android.database.requests.ReadItemDbRequest
 import org.zotero.android.database.requests.StorePageForItemDbRequest
 import org.zotero.android.database.requests.key
 import org.zotero.android.documentworker.DocumentWorkerController
+import org.zotero.android.pdfworker.PdfWorkerExportController
 import org.zotero.android.files.FileStore
 import org.zotero.android.helpers.FileHelper
 import org.zotero.android.helpers.formatter.iso8601DateFormatV3
@@ -162,6 +165,7 @@ class ReaderViewModel @Inject constructor(
     private val lastReadWatcher: LastReadWatcher,
     private val progressHandler: SyncProgressHandler,
     private val documentWorkerController: DocumentWorkerController,
+    private val pdfWorkerExportController: PdfWorkerExportController,
 
     stateHandle: SavedStateHandle,
 ) : BaseViewModel2<ReaderViewState, ReaderViewEffect>(ReaderViewState())  {
@@ -197,6 +201,10 @@ class ReaderViewModel @Inject constructor(
     private var annotationEditReaderKey: String? = null
 
     private var savedSearchTerm = ""
+    private var currentSearchResultIndex = -1
+    private var searchResultsTotal = 0
+    private var currentSearchResultPositionJson: String? = null
+    private var lastSentFindIndex: Int? = null
 
     var activeLineWidth: Float = 0.0f
     var activeEraserSize: Float = 0.0f
@@ -232,7 +240,26 @@ class ReaderViewModel @Inject constructor(
     @Subscribe(threadMode = ThreadMode.MAIN)
     fun onEvent(result: ReaderSearchResultSelected) {
         viewModelScope.launch {
-            readerWebCallChainExecutor.selectSearchResult(result.index)
+            if (viewState.fileType == ReaderFileType.PDF && !viewState.readingModeEnabled) {
+                readerWebCallChainExecutor.selectPdfSearchResult(
+                    index = result.index,
+                    currentIndex = currentSearchResultIndex,
+                    total = searchResultsTotal,
+                    currentPositionJson = currentSearchResultPositionJson,
+                )
+                if (result.index != currentSearchResultIndex) {
+                    currentSearchResultIndex = result.index
+                    // Stale until the reader publishes the new current result.
+                    currentSearchResultPositionJson = null
+                }
+            } else {
+                val isRepeat = result.index == lastSentFindIndex && searchResultsTotal > 1
+                readerWebCallChainExecutor.selectSearchResult(
+                    index = result.index,
+                    intermediateIndex = if (!isRepeat) null else if (result.index == 0) 1 else result.index - 1,
+                )
+                lastSentFindIndex = result.index
+            }
         }
     }
 
@@ -373,6 +400,7 @@ class ReaderViewModel @Inject constructor(
                 val string = data?.term ?: ""
                 savedSearchTerm = string
                 if (string.isEmpty()) {
+                    lastSentFindIndex = null
                     readerWebCallChainExecutor.clearSearch()
                     readerSearchResultsEventStream.emitAsync(
                         ReaderSearchResultsData(
@@ -437,6 +465,9 @@ class ReaderViewModel @Inject constructor(
         this.activeEraserSize = defaults.getActiveEraserSize()
         this.activeFontSize = defaults.getActiveFontSize()
 
+        updateState {
+            copy(toolbarPosition = defaults.getReaderToolbarPosition())
+        }
         updateState {
             copy(toolColors = mapOf(
                 ReaderAnnotationTool.highlight to defaults.getHighlightColorHex(),
@@ -1709,6 +1740,12 @@ class ReaderViewModel @Inject constructor(
                 deselectSelectedAnnotation()
             }
             is ReaderWebData.processDocumentSearchResults -> {
+                val resultParams = successValue.params.get("params")?.takeIf { it.isJsonObject }?.asJsonObject
+                currentSearchResultIndex = resultParams?.get("index")?.takeIf { it.isJsonPrimitive }?.asInt ?: -1
+                searchResultsTotal = resultParams?.get("total")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+                currentSearchResultPositionJson = resultParams?.get("annotation")
+                    ?.takeIf { it.isJsonObject }?.asJsonObject
+                    ?.get("position")?.takeIf { it.isJsonObject }?.toString()
                 readerSearchResultsEventStream.emitAsync(
                     ReaderSearchResultsData(
                         successValue.params
@@ -1975,6 +2012,23 @@ class ReaderViewModel @Inject constructor(
         }
     }
 
+    fun onToolbarPositionChange(position: ReaderToolbarPosition) {
+        defaults.setReaderToolbarPosition(position)
+        updateState {
+            copy(
+                toolbarPosition = position,
+                // A pinned toolbar takes the place of the top bar, which also hides the sidebar button.
+                showSideBar = showSideBar && position != ReaderToolbarPosition.Pinned,
+            )
+        }
+    }
+
+    fun onToolbarDragChange(isDragging: Boolean) {
+        updateState {
+            copy(isToolbarDragging = isDragging)
+        }
+    }
+
     fun toggleToolbarButton() {
         updateState {
             copy(showCreationToolbar = !viewState.showCreationToolbar)
@@ -2210,6 +2264,65 @@ class ReaderViewModel @Inject constructor(
         updateState {
             copy(outlineExpandedNodes = newState)
         }
+    }
+
+    fun onShareButtonTapped() {
+        updateState {
+            copy(showSharePopup = true)
+        }
+    }
+
+    fun dismissSharePopup() {
+        updateState {
+            copy(showSharePopup = false)
+        }
+    }
+
+    fun onExportPdf() {
+        dismissSharePopup()
+        triggerEffect(ReaderViewEffect.ExportPdf(this.originalFile))
+    }
+
+    fun onExportAnnotatedPdf() {
+        dismissSharePopup()
+        if (viewState.isExportingPdf) {
+            return
+        }
+        updateState {
+            copy(isExportingPdf = true)
+        }
+        viewModelScope.launch {
+            try {
+                val annotationsJson = loadPdfAnnotationsJsonForExport()
+                val exportedFile = pdfWorkerExportController.exportWithAnnotations(
+                    file = this@ReaderViewModel.originalFile,
+                    annotationsJson = annotationsJson,
+                )
+                triggerEffect(ReaderViewEffect.ExportPdf(exportedFile))
+            } catch (e: TimeoutCancellationException) {
+                Timber.e(e, "ReaderViewModel: annotated pdf export timed out")
+                triggerEffect(ReaderViewEffect.ShowPdfExportFailed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "ReaderViewModel: can't export annotated pdf")
+                triggerEffect(ReaderViewEffect.ShowPdfExportFailed)
+            } finally {
+                updateState {
+                    copy(isExportingPdf = false)
+                }
+            }
+        }
+    }
+
+    private fun loadPdfAnnotationsJsonForExport(): String {
+        val (_, items) = loadItemAnnotations() ?: throw IllegalStateException("Can't load annotations")
+        val jsons = JsonArray()
+        for (item in items) {
+            val json = item.pdfAnnotation?.second ?: continue
+            jsons.add(json)
+        }
+        return jsons.toString()
     }
 
     fun onMoreOptionsForItemClicked() {
@@ -2875,6 +2988,8 @@ data class ReaderViewState(
     val showPdfSearch: Boolean = false,
     val showSideBar: Boolean = false,
     val showCreationToolbar: Boolean = false,
+    val toolbarPosition: ReaderToolbarPosition = ReaderToolbarPosition.Start,
+    val isToolbarDragging: Boolean = false,
     val commentFocusKey: String? = null,
     val commentFocusText: String = "",
     val sidebarSliderSelectedOption: ReaderSliderOptions = ReaderSliderOptions.Annotations,
@@ -2900,6 +3015,8 @@ data class ReaderViewState(
     val readingModeLoading: Boolean = false,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
+    val showSharePopup: Boolean = false,
+    val isExportingPdf: Boolean = false,
     ) : ViewState {
     fun isAnnotationSelected(annotationKey: String): Boolean {
         return this.selectedAnnotationKey == annotationKey
@@ -2912,6 +3029,11 @@ data class ReaderViewState(
 
     fun isPdfOrHtml(): Boolean {
         return fileType == ReaderFileType.PDF || fileType == ReaderFileType.HTML
+    }
+
+    /** The creation toolbar is docked at the very top, in place of the top bar. */
+    fun isToolbarPinned(): Boolean {
+        return showCreationToolbar && toolbarPosition == ReaderToolbarPosition.Pinned
     }
 
     fun isScrubberVisible(): Boolean {
@@ -2937,6 +3059,8 @@ sealed class ReaderViewEffect : ViewEffect {
         val showAnnotationPopup: Boolean
     ) : ReaderViewEffect()
 
+    data class ExportPdf(val file: File) : ReaderViewEffect()
+    object ShowPdfExportFailed : ReaderViewEffect()
     data class OpenWebpage(val url: String) : ReaderViewEffect()
     data class OnPageChanged(val currentPage: Int) : ReaderViewEffect()
 }

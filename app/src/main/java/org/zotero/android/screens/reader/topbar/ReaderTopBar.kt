@@ -27,6 +27,7 @@ import org.zotero.android.screens.reader.data.ReaderFileType
 import org.zotero.android.screens.reader.search.ReaderSearchViewModel
 import org.zotero.android.screens.reader.search.ReaderSearchViewState
 import org.zotero.android.screens.reader.search.popup.ReaderSearchPopup
+import org.zotero.android.screens.reader.share.ReaderSharePopup
 import org.zotero.android.uicomponents.Drawables
 import org.zotero.android.uicomponents.Strings
 import org.zotero.android.uicomponents.foundation.safeStringResource
@@ -211,6 +212,51 @@ internal fun ReaderTopBar(
                             onShowHidePdfSearch()
                         },
                         isSelected = showPdfSearch
+                    )
+                }
+            }
+
+            if (viewState.fileType == ReaderFileType.PDF) {
+                Box {
+                    if (viewState.isExportingPdf) {
+                        Box(modifier = Modifier.size(48.dp)) {
+                            CircularProgressIndicator(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .align(androidx.compose.ui.Alignment.Center),
+                                strokeWidth = 2.dp,
+                            )
+                        }
+                    } else {
+                        TooltipBox(
+                            positionProvider = rememberTooltipPositionProvider(
+                                TooltipAnchorPosition.Below,
+                                4.dp
+                            ),
+                            tooltip = {
+                                PlainTooltip() {
+                                    Text(
+                                        safeStringResource(
+                                            Strings.pdf_export_export
+                                        )
+                                    )
+                                }
+                            },
+                            state = rememberTooltipState()
+                        ) {
+                            IconWithPaddingM3(
+                                unselectedDrawableRes = Drawables.share_24,
+                                selectedDrawableRes = Drawables.share_24,
+                                onToggle = viewModel::onShareButtonTapped,
+                                isSelected = false
+                            )
+                        }
+                    }
+                    ReaderSharePopup(
+                        expanded = viewState.showSharePopup,
+                        onDismiss = viewModel::dismissSharePopup,
+                        onExportPdf = viewModel::onExportPdf,
+                        onExportAnnotatedPdf = viewModel::onExportAnnotatedPdf,
                     )
                 }
             }

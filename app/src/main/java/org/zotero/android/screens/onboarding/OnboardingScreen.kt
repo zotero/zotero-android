@@ -6,11 +6,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -27,10 +26,12 @@ import androidx.compose.runtime.livedata.observeAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import org.zotero.android.androidx.content.pxToDp
@@ -106,23 +107,30 @@ internal fun OnboardingScreen(
         Column(contentAreaModifier) {
             val uriHandler = LocalUriHandler.current
             val pagerState = rememberPagerState(pageCount = { onboardingPages.size })
-            Spacer(modifier = Modifier.weight(1f))
             HorizontalPager(
+                modifier = Modifier.weight(1f),
                 state = pagerState,
             ) { pageIndex ->
                 val onboardingPage = onboardingPages[pageIndex]
                 Column(
-                    verticalArrangement = Arrangement.SpaceEvenly,
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Image(
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1.0f),
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .layout { measurable, constraints ->
+                                val side = minOf(constraints.maxWidth, constraints.maxHeight)
+                                val placeable = measurable.measure(Constraints.fixed(side, side))
+                                layout(side, side) { placeable.place(0, 0) }
+                            },
                         painter = painterResource(onboardingPage.drawableRes),
                         contentDescription = null,
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Column(
-                        modifier = Modifier.height(104.dp),
+                        modifier = Modifier.heightIn(min = 104.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
@@ -142,7 +150,7 @@ internal fun OnboardingScreen(
 
                 }
             }
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(16.dp))
             OnboardingButtonSection(
                 pagerState = pagerState,
                 uriHandler = uriHandler,
