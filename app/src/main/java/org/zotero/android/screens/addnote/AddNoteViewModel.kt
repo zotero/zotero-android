@@ -1,5 +1,7 @@
 package org.zotero.android.screens.addnote
 
+import android.net.Uri
+import android.webkit.ValueCallback
 import android.webkit.WebView
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -38,6 +40,7 @@ import org.zotero.android.screens.addnote.data.NoteSavedAction
 import org.zotero.android.screens.addnote.web.NoteEditorMessage
 import org.zotero.android.screens.addnote.web.NoteEditorStartOptions
 import org.zotero.android.screens.addnote.web.NoteEditorWebViewHandler
+import org.zotero.android.screens.addnote.web.NoteEmbeddedImages
 import org.zotero.android.screens.tagpicker.data.TagPickerArgs
 import org.zotero.android.screens.tagpicker.data.TagPickerResult
 import org.zotero.android.sync.Note
@@ -56,6 +59,7 @@ internal class AddNoteViewModel @Inject constructor(
     private val schemaController: SchemaController,
     private val noteEditorLoader: NoteEditorLoader,
     private val noteEditorWebViewHandler: NoteEditorWebViewHandler,
+    private val embeddedImages: NoteEmbeddedImages,
 ) : BaseViewModel2<AddNoteViewState, AddNoteViewEffect>(AddNoteViewState()) {
 
     private val addOrEditNoteArgs: AddOrEditNoteArgs by lazy {
@@ -80,6 +84,7 @@ internal class AddNoteViewModel @Inject constructor(
     private var isDiscarding = false
 
     private var webViewSaveDeferred: CompletableDeferred<Unit>? = null
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private val rendererGoneTimestamps = mutableListOf<Long>()
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -133,6 +138,7 @@ internal class AddNoteViewModel @Inject constructor(
             webView = webView,
             onEditorMessage = ::onEditorMessage,
             onRendererGone = ::onEditorRendererGone,
+            onFileChooserRequested = ::onFileChooserRequested,
         )
     }
 
@@ -157,6 +163,10 @@ internal class AddNoteViewModel @Inject constructor(
                 webViewSaveDeferred?.complete(Unit)
             }
 
+            is NoteEditorMessage.Subscribe -> loadResource(message)
+
+            is NoteEditorMessage.Unsubscribe -> Unit
+            is NoteEditorMessage.ImportImages -> importImages(message)
             is NoteEditorMessage.Log -> Timber.i("AddNoteViewModel JS: ${message.text}")
             is NoteEditorMessage.Unknown -> Timber.w("AddNoteViewModel: unknown editor message ${message.action}")
         }
@@ -189,6 +199,22 @@ internal class AddNoteViewModel @Inject constructor(
         updateState {
             copy(webViewGeneration = webViewGeneration + 1)
         }
+    }
+
+    private fun onFileChooserRequested(callback: ValueCallback<Array<Uri>>): Boolean {
+        if (addOrEditNoteArgs.readOnly) {
+            callback.onReceiveValue(null)
+            return true
+        }
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = callback
+        triggerEffect(AddNoteViewEffect.PickImages)
+        return true
+    }
+
+    fun onImagesPicked(uris: List<Uri>) {
+        fileChooserCallback?.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
+        fileChooserCallback = null
     }
 
     private fun scheduleSave() {
@@ -321,7 +347,54 @@ internal class AddNoteViewModel @Inject constructor(
         triggerEffect(AddNoteViewEffect.NavigateToTagPickerScreen)
     }
 
+    private fun loadResource(message: NoteEditorMessage.Subscribe) {
+        if (message.type != "image") {
+            Timber.w("AddNoteViewModel: unknown resource type ${message.type}")
+            return
+        }
+        val attachmentKey = message.attachmentKey ?: return
+        Timber.i("AddNoteViewModel: image $attachmentKey requested")
+        viewModelScope.launch {
+            val src = embeddedImages.loadDataUrl(
+                libraryId = addOrEditNoteArgs.library.identifier,
+                attachmentKey = attachmentKey,
+                noteKey = addOrEditNoteArgs.key,
+            )
+            if (src == null) {
+                Timber.w("AddNoteViewModel: no data for image $attachmentKey")
+                return@launch
+            }
+            Timber.i("AddNoteViewModel: sending image $attachmentKey (${src.length} chars)")
+            noteEditorWebViewHandler.notifySubscription(id = message.id, data = mapOf("src" to src))
+        }
+    }
+
+    private fun importImages(message: NoteEditorMessage.ImportImages) {
+        if (addOrEditNoteArgs.readOnly) {
+            return
+        }
+        viewModelScope.launch {
+            if (!save(force = true)) {
+                updateState { copy(error = AddNoteError(isClosing = false)) }
+                return@launch
+            }
+            val imported = embeddedImages.import(
+                libraryId = addOrEditNoteArgs.library.identifier,
+                noteKey = addOrEditNoteArgs.key,
+                images = message.images,
+            )
+            imported.forEach {
+                noteEditorWebViewHandler.attachImportedImage(nodeId = it.nodeId, attachmentKey = it.attachmentKey)
+            }
+            if (imported.isNotEmpty()) {
+                scheduleSave()
+            }
+        }
+    }
+
     override fun onCleared() {
+        fileChooserCallback?.onReceiveValue(null)
+        fileChooserCallback = null
         EventBus.getDefault().unregister(this)
     }
 
@@ -353,4 +426,5 @@ internal sealed class AddNoteViewEffect : ViewEffect {
     object NavigateBack : AddNoteViewEffect()
     object NavigateToTagPickerScreen : AddNoteViewEffect()
     object RefreshUI : AddNoteViewEffect()
+    object PickImages : AddNoteViewEffect()
 }

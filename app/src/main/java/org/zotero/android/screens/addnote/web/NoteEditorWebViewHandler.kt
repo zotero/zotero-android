@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.webkit.ConsoleMessage
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebMessage
 import android.webkit.WebMessagePort
@@ -41,6 +42,7 @@ internal class NoteEditorWebViewHandler @Inject constructor(
         webView: WebView,
         onEditorMessage: (NoteEditorMessage) -> Unit,
         onRendererGone: () -> Unit,
+        onFileChooserRequested: (ValueCallback<Array<Uri>>) -> Boolean,
     ) {
         this.webView = webView
         this.port = null
@@ -54,6 +56,17 @@ internal class NoteEditorWebViewHandler @Inject constructor(
                             + consoleMessage.lineNumber() + " of " + consoleMessage.sourceId()
                 )
                 return super.onConsoleMessage(consoleMessage)
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                if (filePathCallback == null) {
+                    return false
+                }
+                return onFileChooserRequested(filePathCallback)
             }
         }
 
@@ -126,6 +139,16 @@ internal class NoteEditorWebViewHandler @Inject constructor(
 
     fun forceSave() {
         evaluate("forceSave();")
+    }
+
+    fun notifySubscription(id: String, data: Map<String, String>) {
+        val payload = mapOf("id" to id, "data" to data)
+        evaluate("notifySubscription('${encodeAsJSONForJavascript(gson = gson, data = payload)}');")
+    }
+
+    fun attachImportedImage(nodeId: String, attachmentKey: String) {
+        val payload = mapOf("nodeID" to nodeId, "attachmentKey" to attachmentKey)
+        evaluate("attachImportedImage('${encodeAsJSONForJavascript(gson = gson, data = payload)}');")
     }
 
     fun release(webView: WebView) {

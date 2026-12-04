@@ -50,6 +50,42 @@ class NoteEditorMessageTest {
     }
 
     @Test
+    fun `subscribe message for an image`() {
+        parse(messageHandler("""{"action":"subscribe","subscription":{"id":"ABCD1234","type":"image","data":{"attachmentKey":"ABCD1234"}}}""")) shouldBeEqualTo
+                NoteEditorMessage.Subscribe(id = "ABCD1234", type = "image", attachmentKey = "ABCD1234")
+    }
+
+    @Test
+    fun `subscribe message without attachment data`() {
+        parse(messageHandler("""{"action":"subscribe","subscription":{"id":"x","type":"image"}}""")) shouldBeEqualTo
+                NoteEditorMessage.Subscribe(id = "x", type = "image", attachmentKey = null)
+    }
+
+    @Test
+    fun `subscribe message without a subscription is unknown`() {
+        parse(messageHandler("""{"action":"subscribe"}""")) shouldBeEqualTo NoteEditorMessage.Unknown(action = "subscribe")
+    }
+
+    @Test
+    fun `unsubscribe message`() {
+        parse(messageHandler("""{"action":"unsubscribe","id":"ABCD1234","type":"image"}""")) shouldBeEqualTo
+                NoteEditorMessage.Unsubscribe(id = "ABCD1234")
+    }
+
+    @Test
+    fun `import images message skips malformed entries`() {
+        parse(messageHandler("""{"action":"importImages","images":[{"nodeID":"n1","src":"data:image/png;base64,AAAA"},{"nodeID":"n2"},"x",{"src":"s"}]}""")) shouldBeEqualTo
+                NoteEditorMessage.ImportImages(
+                    images = listOf(NoteEditorMessage.ImportImages.ImageToImport(nodeId = "n1", src = "data:image/png;base64,AAAA"))
+                )
+    }
+
+    @Test
+    fun `import images message without images is unknown`() {
+        parse(messageHandler("""{"action":"importImages"}""")) shouldBeEqualTo NoteEditorMessage.Unknown(action = "importImages")
+    }
+
+    @Test
     fun `actions that are not handled are reported as unknown`() {
         parse(messageHandler("""{"action":"showNote"}""")) shouldBeEqualTo NoteEditorMessage.Unknown(action = "showNote")
     }

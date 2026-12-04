@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -42,6 +44,9 @@ internal fun AddNoteScreen(
         val lifecycleOwner = LocalLifecycleOwner.current
         val context = LocalContext.current
         var isKeyboardShown by remember { mutableStateOf(false) }
+        val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+            viewModel.onImagesPicked(uris)
+        }
         LaunchedEffect(key1 = viewModel) {
             viewModel.init()
 
@@ -76,6 +81,7 @@ internal fun AddNoteScreen(
                     navigateToTagPicker()
                 }
                 AddNoteViewEffect.RefreshUI -> {}
+                AddNoteViewEffect.PickImages -> imagePicker.launch("image/*")
             }
         }
 

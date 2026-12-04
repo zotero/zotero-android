@@ -209,8 +209,8 @@ class AttachmentDownloader @Inject constructor(
                 val location = attachmentType.location
                 val linkType = attachmentType.linkType
                 when (linkType) {
-                    FileLinkType.linkedFile, FileLinkType.embeddedImage -> {
-                        Timber.i("AttachmentDownloader: tried opening linkedFile or embeddedImage ${attachment.key}")
+                    FileLinkType.linkedFile -> {
+                        Timber.i("AttachmentDownloader: tried opening linkedFile ${attachment.key}")
 
                         attachmentDownloaderEventStream.emitAsync(
                             Update.init(
@@ -224,7 +224,7 @@ class AttachmentDownloader @Inject constructor(
                         )
                     }
 
-                    FileLinkType.importedFile, FileLinkType.importedUrl -> {
+                    FileLinkType.importedFile, FileLinkType.importedUrl, FileLinkType.embeddedImage -> {
                         when (location) {
                             FileLocation.local -> {
                                 Timber.i("AttachmentDownloader: open local file ${attachment.key}")

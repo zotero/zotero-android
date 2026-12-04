@@ -11,6 +11,14 @@ internal sealed class NoteEditorMessage {
 
     data class Update(val value: String?) : NoteEditorMessage()
 
+    data class Subscribe(val id: String, val type: String, val attachmentKey: String?) : NoteEditorMessage()
+
+    data class Unsubscribe(val id: String) : NoteEditorMessage()
+
+    data class ImportImages(val images: List<ImageToImport>) : NoteEditorMessage() {
+        data class ImageToImport(val nodeId: String, val src: String)
+    }
+
     data class Log(val text: String) : NoteEditorMessage()
 
     data class Unknown(val action: String?) : NoteEditorMessage()
@@ -39,14 +47,41 @@ internal sealed class NoteEditorMessage {
                 "initialized" -> Initialized
                 "readerInitialized" -> EditorStarted
                 "update" -> Update(value = body.stringOrNull("value"))
+                "subscribe" -> parseSubscribe(body)
+                "unsubscribe" -> body.stringOrNull("id")?.let { Unsubscribe(id = it) }
+                "importImages" -> parseImportImages(body)
                 else -> null
             }
             return parsed ?: Unknown(action)
         }
 
+        private fun parseSubscribe(body: JsonObject): NoteEditorMessage? {
+            val subscription = body.objectOrNull("subscription") ?: return null
+            val id = subscription.stringOrNull("id") ?: return null
+            val type = subscription.stringOrNull("type") ?: return null
+            val attachmentKey = subscription.objectOrNull("data")?.stringOrNull("attachmentKey")
+            return Subscribe(id = id, type = type, attachmentKey = attachmentKey)
+        }
+
+        private fun parseImportImages(body: JsonObject): NoteEditorMessage? {
+            val rawImages = body.get("images")?.takeIf { it.isJsonArray }?.asJsonArray ?: return null
+            val images = rawImages.mapNotNull { element ->
+                val image = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                val nodeId = image.stringOrNull("nodeID") ?: return@mapNotNull null
+                val src = image.stringOrNull("src") ?: return@mapNotNull null
+                ImportImages.ImageToImport(nodeId = nodeId, src = src)
+            }
+            return ImportImages(images = images)
+        }
+
         private fun JsonObject.stringOrNull(name: String): String? {
             val element = get(name) ?: return null
             return if (element.isJsonPrimitive) element.asString else null
+        }
+
+        private fun JsonObject.objectOrNull(name: String): JsonObject? {
+            val element = get(name) ?: return null
+            return if (element.isJsonObject) element.asJsonObject else null
         }
     }
 }
