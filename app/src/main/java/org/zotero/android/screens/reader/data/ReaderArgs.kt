@@ -6,4 +6,5 @@ data class ReaderArgs(
     val key: String,
     val parentKey: String?,
     val library: Library,
+    val initialLocation: ReaderInitialLocation? = null,
 )

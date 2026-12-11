@@ -167,6 +167,17 @@ class AttachmentCreator {
                     )
                 }
                 LinkMode.embeddedImage -> {
+                    val parent = item.parent
+                    if (parent != null && parent.rawType != ItemTypes.annotation) {
+                        return importedType(
+                            item = item,
+                            libraryId = libraryId,
+                            fileStorage = fileStorage,
+                            isForceRemote = isForceRemote,
+                            linkType = Attachment.FileLinkType.embeddedImage,
+                            defaults = defaults,
+                        )
+                    }
                     return embeddedImageType(
                         item,
                         libraryId = libraryId,

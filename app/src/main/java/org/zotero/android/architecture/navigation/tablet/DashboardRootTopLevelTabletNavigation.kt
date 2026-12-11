@@ -12,6 +12,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import org.zotero.android.architecture.Consumable
 import org.zotero.android.architecture.EventBusConstants
+import org.zotero.android.architecture.ScreenArguments
 import org.zotero.android.architecture.navigation.ARG_RETRIEVE_METADATA
 import org.zotero.android.architecture.navigation.ZoteroNavigation
 import org.zotero.android.architecture.navigation.addNoteScreen
@@ -89,7 +90,18 @@ internal fun DashboardRootTopLevelTabletNavigation(
         tagPickerDialog(onBack = navigation::onBack)
         addNoteScreen(
             onBack = navigation::onBack,
-            navigateToTagPicker = navigation::toTagPickerScreen
+            navigateToTagPicker = navigation::toTagPickerScreen,
+            navigateToReader = { readerParams, readerEncodedFilePathParam ->
+                navigation.toReaderScreen(
+                    readerParams = readerParams,
+                    readerEncodedFilePathParam = readerEncodedFilePathParam,
+                )
+            },
+            navigateToItemDetails = { itemDetailsArgs ->
+                ScreenArguments.pendingItemDetailsArgs = itemDetailsArgs
+                navigation.navController.popBackStack()
+            },
+            onOpenWebpage = onOpenWebpage,
         )
         zoterWebViewScreen(onClose = navigation::onBack)
         retrieveMetadataDialog(onBack = {

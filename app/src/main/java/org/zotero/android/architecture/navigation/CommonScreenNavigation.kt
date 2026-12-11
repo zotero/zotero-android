@@ -160,6 +160,9 @@ fun NavGraphBuilder.itemDetailsScreen(
 fun NavGraphBuilder.addNoteScreen(
     onBack: () -> Unit,
     navigateToTagPicker: () -> Unit,
+    navigateToReader: (params: String, readerEncodedFilePathParam: String) -> Unit,
+    navigateToItemDetails: (screenArgs: String) -> Unit,
+    onOpenWebpage: (url: String) -> Unit,
 ) {
     composable(
         route = "${CommonScreenDestinations.ADD_NOTE}/{$ARG_ADD_OR_EDIT_NOTE}",
@@ -170,6 +173,9 @@ fun NavGraphBuilder.addNoteScreen(
         AddNoteScreen(
             onBack = onBack,
             navigateToTagPicker = navigateToTagPicker,
+            navigateToReader = navigateToReader,
+            navigateToItemDetails = navigateToItemDetails,
+            onOpenWebpage = onOpenWebpage,
         )
     }
 }

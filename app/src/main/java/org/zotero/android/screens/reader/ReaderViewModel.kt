@@ -93,6 +93,7 @@ import org.zotero.android.screens.reader.data.ReaderAnnotationsFilter
 import org.zotero.android.screens.reader.data.ReaderArgs
 import org.zotero.android.screens.reader.data.ReaderDocumentData
 import org.zotero.android.screens.reader.data.ReaderFileType
+import org.zotero.android.screens.reader.data.ReaderInitialLocation
 import org.zotero.android.screens.reader.data.ReaderOutline
 import org.zotero.android.screens.reader.data.ReaderPage
 import org.zotero.android.screens.reader.data.ReaderWebData
@@ -227,6 +228,8 @@ class ReaderViewModel @Inject constructor(
         val argsEncoded = stateHandle.get<String>(ARG_READER_SCREEN).require()
         navigationParamsMarshaller.decodeObjectFromBase64(argsEncoded)
     }
+
+    private var pendingInitialLocation: ReaderInitialLocation? = null
 
     private val screenFileArgs: File by lazy {
         val filePathString = stateHandle.get<String>(ARG_READER_SCREEN_ENCODED_FILE_PATH_ARG).require()
@@ -540,6 +543,7 @@ class ReaderViewModel @Inject constructor(
         this.key = params.key
         this.parentKey = params.parentKey
         this.library = params.library
+        this.pendingInitialLocation = params.initialLocation
     }
 
 
@@ -1600,8 +1604,10 @@ class ReaderViewModel @Inject constructor(
                     file = this@ReaderViewModel.documentFile,
                     annotationsJson = json,
                     page = page,
-                    selectedAnnotationKey = viewState.selectedAnnotationKey
+                    selectedAnnotationKey = viewState.selectedAnnotationKey,
+                    initialLocation = pendingInitialLocation,
                 )
+                pendingInitialLocation = null
                 readerWebCallChainExecutor.loadDocument(
                     data = documentData,
                     isDark = pdfReaderCurrentThemeEventStream.currentValue()!!.isDark

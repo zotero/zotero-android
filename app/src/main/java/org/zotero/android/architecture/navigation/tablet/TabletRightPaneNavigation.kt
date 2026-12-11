@@ -2,10 +2,12 @@
 package org.zotero.android.architecture.navigation.tablet
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import org.zotero.android.architecture.EventBusConstants.FileWasSelected.CallPoint
+import org.zotero.android.architecture.ScreenArguments
 import org.zotero.android.architecture.navigation.CommonScreenDestinations
 import org.zotero.android.architecture.navigation.ZoteroNavigation
 import org.zotero.android.architecture.navigation.allItemsScreen
@@ -45,6 +47,12 @@ internal fun TabletRightPaneNavigation(
     navController: NavHostController,
     navigation: ZoteroNavigation,
 ) {
+    LaunchedEffect(Unit) {
+        val itemDetailsArgs = ScreenArguments.pendingItemDetailsArgs ?: return@LaunchedEffect
+        ScreenArguments.pendingItemDetailsArgs = null
+        navigation.toItemDetails(itemDetailsArgs)
+    }
+
     ZoteroNavHost(
         navController = navController,
         startDestination = CommonScreenDestinations.ALL_ITEMS,

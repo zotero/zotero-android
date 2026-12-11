@@ -1,6 +1,7 @@
 package org.zotero.android.screens.reader.web.data
 
 import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 
 data class CreateReaderViewOptions(
     val type: String,
@@ -13,7 +14,10 @@ data class CreateReaderViewOptions(
 )
 
 data class CreateReaderLocation(
-    val annotationID: String,
+    val annotationID: String? = null,
+    val pageIndex: Int? = null,
+    val pageLabel: String? = null,
+    val position: JsonObject? = null,
 )
 
 data class CreateReaderViewState(

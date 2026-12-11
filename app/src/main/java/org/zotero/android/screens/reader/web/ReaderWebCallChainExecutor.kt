@@ -622,6 +622,14 @@ class ReaderWebCallChainExecutor @Inject constructor(
             }
         }
 
+        data.initialLocation?.let { location ->
+            createReaderViewOptions.location = CreateReaderLocation(
+                pageIndex = location.pageIndex,
+                pageLabel = location.pageLabel,
+                position = location.position,
+            )
+        }
+
         val appearanceString = if (isDark) {
             "dark"
         } else {

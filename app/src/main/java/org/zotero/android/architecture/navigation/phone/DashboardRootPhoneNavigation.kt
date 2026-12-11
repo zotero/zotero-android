@@ -264,7 +264,18 @@ internal fun DashboardRootPhoneNavigation(
         )
         addNoteScreen(
             onBack = navigation::onBack,
-            navigateToTagPicker = navigation::toTagPicker
+            navigateToTagPicker = navigation::toTagPicker,
+            navigateToReader = { readerParams, readerEncodedFilePathParam ->
+                navigation.toReaderScreen(
+                    readerParams = readerParams,
+                    readerEncodedFilePathParam = readerEncodedFilePathParam,
+                )
+            },
+            navigateToItemDetails = { itemDetailsArgs ->
+                navigation.navController.popBackStack()
+                navigation.toItemDetails(itemDetailsArgs)
+            },
+            onOpenWebpage = onOpenWebpage,
         )
         zoterWebViewScreen(onClose = navigation::onBack)
 

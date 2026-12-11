@@ -32,6 +32,8 @@ import org.zotero.android.screens.tagpicker.data.TagPickerArgs
 import org.zotero.android.uicomponents.singlepicker.SinglePickerArgs
 
 object ScreenArguments {
+    var pendingItemDetailsArgs: String? = null
+
     lateinit var collectionsArgs: CollectionsArgs
     lateinit var collectionEditArgs: CollectionEditArgs
     lateinit var allItemsArgs: AllItemsArgs
