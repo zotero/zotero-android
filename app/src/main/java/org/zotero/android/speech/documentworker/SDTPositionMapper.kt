@@ -1,6 +1,7 @@
 package org.zotero.android.speech.documentworker
 
 import com.google.gson.JsonArray
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 
 typealias ReaderSourcePosition = JsonObject
@@ -453,9 +454,422 @@ private class EPUBPositionMapper(structure: JsonObject) {
     }
 }
 
-class SnapshotPositionMapper(structure: JsonObject) {
-    fun sourcePosition(position: SDTPosition): ReaderSourcePosition? = TODO("Ported in N14b-3e")
-    fun sdtPosition(source: ReaderSourcePosition): SDTPosition? = TODO("Ported in N14b-3e")
+private class SnapshotDomMap private constructor(val roots: List<Node>, private val nodes: List<Node>) {
+
+    class Node(dictionary: JsonObject, val parent: Node?) {
+        val tag: String = dictionary.get("tag")?.asString ?: ""
+        val index: Int = SDTContent.integer(dictionary.get("index")) ?: 0
+        val flags: Int = SDTContent.integer(dictionary.get("flags")) ?: 0
+        val id: String? = dictionary.get("id")?.asString
+        val previousId: String? = dictionary.get("prevId")?.asString
+        val textStart: Int = SDTContent.integer(dictionary.get("textStart")) ?: 0
+        val textLength: Int = SDTContent.integer(dictionary.get("textLength")) ?: 0
+        val children: MutableList<Node> = mutableListOf()
+    }
+
+    private data class Segment(
+        var tag: String? = null,
+        var pseudo: String? = null,
+        var n: Int? = null,
+        var id: String? = null,
+        var previousId: String? = null
+    )
+
+    private sealed class Anchor {
+        object Body : Anchor()
+        data class Id(val value: String) : Anchor()
+    }
+
+    fun deepestNode(start: Int, end: Int): Node? {
+        var result: Node? = null
+        var candidates = roots
+        while (true) {
+            val next = candidates.firstOrNull { it.textStart <= start && end <= it.textStart + it.textLength } ?: break
+            result = next
+            candidates = next.children
+        }
+        return result
+    }
+
+    fun node(selector: String): Node? {
+        val parsed = parseSelectorPath(selector) ?: return null
+        var match: Node? = null
+        for (node in nodes) {
+            if (matches(node, parsed.first, parsed.second)) {
+                if (match != null) return null
+                match = node
+            }
+        }
+        return match
+    }
+
+    companion object {
+        private const val firstOfType = 1
+        private const val lastOfType = 2
+        private const val lastChild = 4
+
+        fun create(domMap: JsonElement?): SnapshotDomMap? {
+            val array = domMap as? JsonArray ?: return null
+            if (array.size() == 0) return null
+            val nodes = mutableListOf<Node>()
+            val roots = mutableListOf<Node>()
+            for (element in array) {
+                val dictionary = element as? JsonObject ?: continue
+                roots.add(build(dictionary, null, nodes))
+            }
+            return SnapshotDomMap(roots, nodes)
+        }
+
+        private fun build(dictionary: JsonObject, parent: Node?, nodes: MutableList<Node>): Node {
+            val node = Node(dictionary, parent)
+            nodes.add(node)
+            val children = dictionary.get("children") as? JsonArray
+            if (children != null) {
+                for (child in children) {
+                    val childObject = child as? JsonObject ?: continue
+                    node.children.add(build(childObject, node, nodes))
+                }
+            }
+            return node
+        }
+
+        fun selector(node: Node): String {
+            val segments = mutableListOf<String>()
+            var current: Node? = node
+            while (current != null) {
+                val id = current.id
+                if (id != null) {
+                    segments.add(0, "#" + cssEscape(id))
+                    return segments.joinToString(" > ")
+                }
+                segments.add(0, segmentFor(current))
+                current = current.parent
+            }
+            segments.add(0, "body")
+            return segments.joinToString(" > ")
+        }
+
+        private fun segmentFor(node: Node): String {
+            val pseudo = when {
+                node.flags and firstOfType != 0 && node.flags and lastOfType != 0 -> ""
+                node.index == 0 -> ":first-child"
+                node.flags and firstOfType != 0 -> ":first-of-type"
+                node.flags and lastChild != 0 -> ":last-child"
+                node.flags and lastOfType != 0 -> ":last-of-type"
+                else -> ":nth-child(${node.index + 1})"
+            }
+            return node.tag + pseudo
+        }
+
+        private fun parseSelectorPath(selector: String): Pair<Anchor?, List<Segment>>? {
+            val parts = selector.split(" > ").toMutableList()
+            var anchor: Anchor? = null
+            var firstSegment: Segment? = null
+            val first = parts[0]
+            if (first == "body") {
+                if (parts.size == 1) return null
+                anchor = Anchor.Body
+                parts.removeAt(0)
+            } else if (first.startsWith("#")) {
+                val plusIndex = first.indexOf(" + ")
+                if (plusIndex != -1) {
+                    val segment = parseSegment(first.substring(plusIndex + 3)) ?: return null
+                    segment.previousId = first.substring(1, plusIndex)
+                    firstSegment = segment
+                } else if (parts.size == 1) {
+                    firstSegment = Segment(id = first.substring(1))
+                } else {
+                    anchor = Anchor.Id(first.substring(1))
+                }
+                parts.removeAt(0)
+            }
+            val segments = mutableListOf<Segment>()
+            firstSegment?.let { segments.add(it) }
+            for (part in parts) {
+                segments.add(parseSegment(part) ?: return null)
+            }
+            if (segments.isEmpty()) return null
+            return anchor to segments
+        }
+
+        private fun parseSegment(part: String): Segment? {
+            val pattern = "^([a-zA-Z][a-zA-Z0-9-]*)(?::(first-child|first-of-type|last-child|last-of-type|nth-child\\((\\d+)\\)))?$"
+            if (part.isEmpty()) return null
+            val groups = firstMatch(pattern, part) ?: return null
+            val segment = Segment(tag = groups[1].lowercase())
+            if (groups[2].isNotEmpty()) {
+                if (groups[3].isNotEmpty()) {
+                    segment.pseudo = "nth-child"
+                    segment.n = groups[3].toIntOrNull()
+                } else {
+                    segment.pseudo = groups[2]
+                }
+            }
+            return segment
+        }
+
+        private fun matches(node: Node, anchor: Anchor?, segments: List<Segment>): Boolean {
+            var current: Node? = node
+            for (segment in segments.asReversed()) {
+                val n = current ?: return false
+                if (!matchesSegment(n, segment)) return false
+                current = n.parent
+            }
+            return when (anchor) {
+                is Anchor.Body -> current == null
+                is Anchor.Id -> {
+                    val nodeId = current?.id ?: return false
+                    cssEscape(nodeId) == anchor.value
+                }
+                null -> true
+            }
+        }
+
+        private fun matchesSegment(node: Node, segment: Segment): Boolean {
+            val id = segment.id
+            if (id != null) {
+                val nodeId = node.id ?: return false
+                return cssEscape(nodeId) == id
+            }
+            if (node.tag != segment.tag) return false
+            val previousId = segment.previousId
+            if (previousId != null) {
+                val nodePreviousId = node.previousId ?: return false
+                if (cssEscape(nodePreviousId) != previousId) return false
+            }
+            return when (segment.pseudo) {
+                null -> true
+                "first-child" -> node.index == 0
+                "first-of-type" -> node.flags and firstOfType != 0
+                "last-child" -> node.flags and lastChild != 0
+                "last-of-type" -> node.flags and lastOfType != 0
+                "nth-child" -> node.index + 1 == segment.n
+                else -> false
+            }
+        }
+
+        fun cssEscape(value: String): String {
+            val result = StringBuilder()
+            val firstUnit = value.firstOrNull()?.code
+            for ((index, char) in value.withIndex()) {
+                val unit = char.code
+                if (unit == 0) {
+                    result.append('�')
+                    continue
+                }
+                if ((unit in 0x0001..0x001F) || unit == 0x007F ||
+                    (index == 0 && unit in 0x0030..0x0039) ||
+                    (index == 1 && unit in 0x0030..0x0039 && firstUnit == 0x002D)
+                ) {
+                    result.append('\\')
+                    result.append(unit.toString(16))
+                    result.append(' ')
+                    continue
+                }
+                if (index == 0 && value.length == 1 && unit == 0x002D) {
+                    result.append('\\')
+                    result.append(char)
+                    continue
+                }
+                if (unit >= 0x0080 || unit == 0x002D || unit == 0x005F ||
+                    unit in 0x0030..0x0039 ||
+                    unit in 0x0041..0x005A ||
+                    unit in 0x0061..0x007A
+                ) {
+                    result.append(char)
+                    continue
+                }
+                result.append('\\')
+                result.append(char)
+            }
+            return result.toString()
+        }
+    }
+}
+
+private class SnapshotPositionMapper(structure: JsonObject) {
+
+    private data class StreamEntry(
+        val ref: SDTContent.Ref,
+        val stream: Int,
+        val rawLength: Int,
+        val nfcLength: Int,
+        val deltaMap: String?,
+        val isBlock: Boolean
+    )
+
+    private val content: JsonArray
+    private val domMap: SnapshotDomMap?
+    private val entries: List<StreamEntry>
+    private val entriesByRef: Map<SDTContent.Ref, StreamEntry>
+
+    init {
+        val content = structure.get("content") as? JsonArray ?: JsonArray()
+        val domMap = SnapshotDomMap.create((structure.get("catalog") as? JsonObject)?.get("domMap"))
+        val entries = mutableListOf<StreamEntry>()
+
+        SDTContent.walkContentRangeLeafBlocks(content, listOf(0) to listOf(content.size())) { leaf ->
+            var addedTextEntry = false
+            val nodes = leaf.block.get("content") as? JsonArray
+            if (nodes != null) {
+                for ((index, value) in nodes.withIndex()) {
+                    val node = value as? JsonObject ?: continue
+                    SDTContent.text(node) ?: continue
+                    val anchor = node.get("anchor") as? JsonObject ?: continue
+                    val stream = SDTContent.integer(anchor.get("stream")) ?: continue
+                    val deltaMap = anchor.get("deltaMap")?.asString
+                    val nfcLength = SDTContent.text(node)?.length ?: continue
+                    entries.add(
+                        StreamEntry(
+                            ref = leaf.ref + index,
+                            stream = stream,
+                            rawLength = SDTDeltaMap.nfcToOriginalLocal(deltaMap, 0, nfcLength),
+                            nfcLength = nfcLength,
+                            deltaMap = deltaMap,
+                            isBlock = false
+                        )
+                    )
+                    addedTextEntry = true
+                }
+            }
+            if (!addedTextEntry) {
+                val selectorMap = (leaf.block.get("anchor") as? JsonObject)?.get("selectorMap")?.asString
+                if (!selectorMap.isNullOrEmpty()) {
+                    val matched = domMap?.node(selectorMap)
+                    if (matched != null) {
+                        entries.add(StreamEntry(leaf.ref, matched.textStart, matched.textLength, 0, null, true))
+                    }
+                }
+            }
+        }
+
+        val sortedEntries = entries.withIndex()
+            .sortedWith(compareBy({ it.value.stream }, { it.index }))
+            .map { it.value }
+        val entriesByRef = mutableMapOf<SDTContent.Ref, StreamEntry>()
+        for (entry in entries) {
+            entriesByRef[entry.ref] = entry
+        }
+
+        this.content = content
+        this.domMap = domMap
+        this.entries = sortedEntries
+        this.entriesByRef = entriesByRef
+    }
+
+    fun sourcePosition(position: SDTPosition): ReaderSourcePosition? {
+        var start: Int? = null
+        var end: Int? = null
+        for (span in SDTTextNodeSpan.spans(content, position)) {
+            val entry = entriesByRef[span.ref] ?: continue
+            if (start == null) {
+                start = entry.stream + SDTDeltaMap.nfcToOriginalLocal(entry.deltaMap, 0, span.start)
+            }
+            end = entry.stream + SDTDeltaMap.nfcToOriginalLocal(entry.deltaMap, 0, span.end)
+        }
+        val startValue = start ?: return null
+        val endValue = end ?: return null
+        if (endValue <= startValue) return null
+        return selector(startValue, endValue)
+    }
+
+    fun sdtPosition(source: ReaderSourcePosition): SDTPosition? {
+        val range = streamRange(source) ?: return null
+        val start = contentPoint(range.first, isEnd = false) ?: return null
+        val end = if (range.second == range.first) start else contentPoint(range.second, isEnd = true)
+        if (end == null || SDTContent.compareRefs(start, end) > 0) return null
+        return SDTPosition(start, end)
+    }
+
+    private fun selector(start: Int, end: Int): ReaderSourcePosition {
+        val containing = domMap?.deepestNode(start, end)
+        if (containing == null) {
+            return JsonObject().apply {
+                addProperty("type", "TextPositionSelector")
+                addProperty("start", start)
+                addProperty("end", end)
+            }
+        }
+        val value = SnapshotDomMap.selector(containing)
+        if (start == containing.textStart && end == containing.textStart + containing.textLength) {
+            return JsonObject().apply {
+                addProperty("type", "CssSelector")
+                addProperty("value", value)
+            }
+        }
+        return JsonObject().apply {
+            addProperty("type", "CssSelector")
+            addProperty("value", value)
+            add(
+                "refinedBy",
+                JsonObject().apply {
+                    addProperty("type", "TextPositionSelector")
+                    addProperty("start", start - containing.textStart)
+                    addProperty("end", end - containing.textStart)
+                }
+            )
+        }
+    }
+
+    private fun streamRange(source: ReaderSourcePosition): Pair<Int, Int>? {
+        return when (source.get("type")?.asString) {
+            "TextPositionSelector" -> {
+                val start = SDTContent.integer(source.get("start")) ?: return null
+                val end = SDTContent.integer(source.get("end")) ?: return null
+                start to end
+            }
+
+            "CssSelector" -> {
+                val value = source.get("value")?.asString ?: return null
+                val matched = domMap?.node(value) ?: return null
+                val refinedBy = source.get("refinedBy") as? JsonObject
+                if (refinedBy != null && refinedBy.get("type")?.asString == "TextPositionSelector") {
+                    val start = SDTContent.integer(refinedBy.get("start")) ?: return null
+                    val end = SDTContent.integer(refinedBy.get("end")) ?: return null
+                    (matched.textStart + start) to (matched.textStart + end)
+                } else {
+                    matched.textStart to (matched.textStart + matched.textLength)
+                }
+            }
+
+            else -> null
+        }
+    }
+
+    private fun contentPoint(streamPosition: Int, isEnd: Boolean): SDTContent.Ref? {
+        val entry = (if (isEnd) lastEntry(streamPosition) else firstEntry(streamPosition)) ?: return null
+        if (entry.isBlock) return entry.ref
+        val localRaw = (streamPosition - entry.stream).coerceIn(0, entry.rawLength)
+        return entry.ref + SDTDeltaMap.localOriginalToNFC(entry.deltaMap, 0, localRaw, entry.nfcLength)
+    }
+
+    private fun firstEntry(streamPosition: Int): StreamEntry? {
+        var low = 0
+        var high = entries.size
+        while (low < high) {
+            val middle = (low + high) / 2
+            if (entries[middle].stream + entries[middle].rawLength <= streamPosition) {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        return if (low < entries.size) entries[low] else null
+    }
+
+    private fun lastEntry(streamPosition: Int): StreamEntry? {
+        var low = 0
+        var high = entries.size
+        while (low < high) {
+            val middle = (low + high) / 2
+            if (entries[middle].stream < streamPosition) {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        return if (low > 0) entries[low - 1] else null
+    }
 }
 
 private fun jsParseInt(value: String): Int? {
