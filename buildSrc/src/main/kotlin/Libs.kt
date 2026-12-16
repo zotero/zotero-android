@@ -70,6 +70,8 @@ object Libs {
         const val loggingInterceptor = "com.squareup.okhttp3:logging-interceptor:$version"
     }
 
+    const val conscrypt = "org.conscrypt:conscrypt-android:2.10.0"
+
     object ExoPlayer {
         private const val version = "1.10.1"
         const val exoPlayer = "androidx.media3:media3-exoplayer:$version"

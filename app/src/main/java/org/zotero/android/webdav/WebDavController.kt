@@ -55,6 +55,7 @@ class WebDavController @Inject constructor(
     private val dbWrapperMain: DbWrapperMain,
     private val fileStore: FileStore,
     private val userAgentHeaderNetworkInterceptor: UserAgentHeaderNetworkInterceptor,
+    private val webDavTlsConfigurator: WebDavTlsConfigurator,
 ) {
 
     private fun update(mtime: Long, key: String): CustomResult<Unit> {
@@ -807,6 +808,7 @@ class WebDavController @Inject constructor(
                     Level.BASIC
                 }
             })
+            .let(webDavTlsConfigurator::configure)
             .build()
     }
 
