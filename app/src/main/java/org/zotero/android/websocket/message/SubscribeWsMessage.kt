@@ -1,3 +1,5 @@
+package org.zotero.android.websocket.message
+
 data class SubscribeWsMessage(
     val action: String,
     val subscriptions: List<Subscription>

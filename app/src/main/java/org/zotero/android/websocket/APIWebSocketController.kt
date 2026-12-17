@@ -1,7 +1,7 @@
 package org.zotero.android.websocket
 
-import SubscribeWsMessage
-import UnsubscribeWsMessage
+import org.zotero.android.websocket.message.SubscribeWsMessage
+import org.zotero.android.websocket.message.UnsubscribeWsMessage
 import kotlinx.coroutines.CoroutineDispatcher
 import org.zotero.android.api.mappers.ChangeWsResponseMapper
 import org.zotero.android.api.mappers.WsResponseMapper

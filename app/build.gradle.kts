@@ -97,7 +97,14 @@ android {
         }
         getByName("release") {
             isDebuggable = false
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            //Resource shrinking stays off: some drawables (item type icons) and strings
+            //are looked up by dynamically built names through Resources.getIdentifier
+            isShrinkResources = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             signingConfig = signingConfigs.getAt("release")
 
             buildConfigField("boolean", "EVENT_AND_CRASH_LOGGING_ENABLED", "true")

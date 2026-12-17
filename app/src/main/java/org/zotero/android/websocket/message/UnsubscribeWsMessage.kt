@@ -1,3 +1,5 @@
+package org.zotero.android.websocket.message
+
 data class UnsubscribeWsMessage(
     val action: String,
     val subscriptions: List<Subscription>
