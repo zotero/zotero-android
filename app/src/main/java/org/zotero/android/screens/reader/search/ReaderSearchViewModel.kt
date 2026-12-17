@@ -113,15 +113,16 @@ internal class ReaderSearchViewModel @Inject constructor(
         }
         val result = snippets.mapIndexed { index, snippet ->
             val annotatedString = buildAnnotatedString {
-                val highlightStart = snippet.indexOf(term)
-                val highlightEnd = highlightStart + term.length
-                val previewText = snippet
-                append(previewText)
-                addStyle(
-                    style = SpanStyle(background = Color.Yellow),
-                    start = highlightStart,
-                    end = highlightEnd
-                )
+                append(snippet)
+                //Search is case-insensitive, and a snippet may not contain the term verbatim
+                val highlightStart = snippet.indexOf(term, ignoreCase = true)
+                if (highlightStart >= 0) {
+                    addStyle(
+                        style = SpanStyle(background = Color.Yellow),
+                        start = highlightStart,
+                        end = highlightStart + term.length
+                    )
+                }
             }
             ReaderSearchItem(
                 index = index,
