@@ -1,6 +1,8 @@
 package org.zotero.android.screens.reader
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import org.zotero.android.screens.reader.data.ReaderFileType
 import org.zotero.android.screens.reader.scrubber.ReaderPageHistoryArrowButton
 import org.zotero.android.screens.reader.scrubber.ReaderPageIndicatorLabel
+import org.zotero.android.screens.reader.scrubber.ReaderPageIndicatorPill
 import org.zotero.android.screens.reader.scrubber.ReaderPageScrubber
 import org.zotero.android.screens.reader.scrubber.ReaderScrubberViewModel
 import org.zotero.android.screens.reader.toolbar.ReaderAnnotationCreationToolbar
@@ -93,6 +96,14 @@ internal fun ReaderBox(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ReaderPageIndicatorLabel(viewModel = scrubberViewModel, visible = isScrubberVisible)
+                    AnimatedVisibility(
+                        visible = viewState.isReadingModePageIndicatorVisible(),
+                        modifier = Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets),
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                    ) {
+                        viewState.pageIndicator?.let { ReaderPageIndicatorPill(text = it) }
+                    }
                     AnimatedVisibility(visible = isScrubberVisible) {
                         ReaderPageScrubber(viewModel = scrubberViewModel)
                     }

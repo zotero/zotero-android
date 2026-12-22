@@ -1909,8 +1909,14 @@ class ReaderViewModel @Inject constructor(
             null
         }
 
-        if (viewState.pageProgress != pageProgress) {
-            updateState { copy(pageProgress = pageProgress) }
+        val pageIndicator = if (pageIndex != null && pagesCount != null && pagesCount > 0) {
+            "${pageIndex + 1} of $pagesCount"
+        } else {
+            null
+        }
+
+        if (viewState.pageProgress != pageProgress || viewState.pageIndicator != pageIndicator) {
+            updateState { copy(pageProgress = pageProgress, pageIndicator = pageIndicator) }
         }
     }
 
@@ -3011,6 +3017,7 @@ data class ReaderViewState(
     val toolColors: Map<ReaderAnnotationTool, String> = emptyMap(),
     val focusDocumentLocationAnnotationKey: String? = null,
     val pageProgress: String? = null,
+    val pageIndicator: String? = null,
     val canNavigateBack: Boolean = false,
     val canNavigateForward: Boolean = false,
     val fileType: ReaderFileType = ReaderFileType.EPUB,
@@ -3044,6 +3051,11 @@ data class ReaderViewState(
 
     fun isScrubberVisible(): Boolean {
         return fileType == ReaderFileType.PDF && !readingModeEnabled && isTopBarVisible && !isScrubberSuppressedByScroll
+    }
+
+    /** Reading Mode has no scrubber, so it only shows which page the document is on. */
+    fun isReadingModePageIndicatorVisible(): Boolean {
+        return fileType == ReaderFileType.PDF && readingModeEnabled && isTopBarVisible && pageIndicator != null
     }
 
 
