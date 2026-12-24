@@ -15,7 +15,8 @@ import org.zotero.android.uicomponents.themem3.AppThemeM3
 internal fun ReaderSettingsScreen(
     args: ReaderSettingsArgs?,
     onBack: () -> Unit,
-    viewModel: ReaderSettingsViewModel = hiltViewModel(),
+    viewModelKey: String? = null,
+    viewModel: ReaderSettingsViewModel = hiltViewModel(key = viewModelKey),
 ) {
     val applyParamsAndBack: () -> Unit = {
         viewModel.applyChangesImmediately()

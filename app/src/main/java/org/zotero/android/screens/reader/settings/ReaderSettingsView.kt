@@ -13,12 +13,14 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import org.zotero.android.screens.reader.ReaderViewModel
 import org.zotero.android.screens.reader.ReaderViewState
 import org.zotero.android.uicomponents.theme.CustomTheme
+import java.util.UUID
 
 @Composable
 internal fun ReaderSettingsView(
@@ -46,6 +48,7 @@ internal fun ReaderSettingsView(
                 if (args != null) {
                     ReaderSettingsScreen(
                         args = args,
+                        viewModelKey = remember { UUID.randomUUID().toString() },
                         onBack = viewModel::hideSettingsView
                     )
                 }
