@@ -21,7 +21,12 @@ import org.zotero.android.speech.data.ReadAloudResumePosition
 import org.zotero.android.speech.data.RemoteVoice
 import org.zotero.android.speech.data.SDTRect
 import org.zotero.android.speech.data.TextRange
+import org.zotero.android.speech.documentworker.ReaderSourcePosition
 import org.zotero.android.speech.documentworker.SDTPack
+import org.zotero.android.speech.documentworker.SDTPosition
+import org.zotero.android.speech.documentworker.SDTPositionMapper
+import org.zotero.android.speech.documentworker.SDTReadAloudSegments
+import org.zotero.android.speech.documentworker.SDTSpeechSegment
 import timber.log.Timber
 import java.lang.ref.WeakReference
 
@@ -63,6 +68,8 @@ class SpeechManager<Index : Any>(
         data object CurrentPage : StartTarget<Nothing>()
         class PageTextOffset(val offsetForPageText: (String) -> Int) : StartTarget<Nothing>()
         data class Resume(val position: ReadAloudResumePosition) : StartTarget<Nothing>()
+
+        data class ReaderSelection(val source: ReaderSourcePosition) : StartTarget<Nothing>()
     }
 
     private enum class NavigationDirection { forward, backward }
@@ -74,6 +81,7 @@ class SpeechManager<Index : Any>(
     private var paragraphIndicesByPage: Map<Index, List<Int>> = emptyMap()
     private var documentLoaded = false
     private var documentLanguage: String? = null
+    private var positionMapper: SDTPositionMapper? = null
 
     private val highlightSessionManager = SpeechHighlightSessionManager<Index>(scope)
 
@@ -180,10 +188,18 @@ class SpeechManager<Index : Any>(
         if (last != null && last.first == position.paragraphIndex && last.second == sentence.range) return
         lastReportedSentence = position.paragraphIndex to sentence.range
 
-        val rects = (highlightPosition(paragraph, sentence.range) as? ReadAloudPosition.Pdf)?.rects.orEmpty()
-        if (rects.isEmpty()) return
-        val pageIndex = delegate?.structuredDocumentTextPage(paragraph.page) ?: return
-        onSpeakingPositionChanged(ReadAloudResumePosition.Pdf(pageIndex = pageIndex, rects = rects))
+        when (val highlight = highlightPosition(paragraph, sentence.range)) {
+            is ReadAloudPosition.Pdf -> {
+                if (highlight.rects.isEmpty()) return
+                val pageIndex = delegate?.structuredDocumentTextPage(paragraph.page) ?: return
+                onSpeakingPositionChanged(ReadAloudResumePosition.Pdf(pageIndex = pageIndex, rects = highlight.rects))
+            }
+
+            is ReadAloudPosition.HtmlEpub -> {
+                val source = positionMapper?.sourcePosition(SDTPosition(highlight.sdtStart, highlight.sdtEnd)) ?: return
+                onSpeakingPositionChanged(ReadAloudResumePosition.Reader(source))
+            }
+        }
     }
 
     private fun TextRange.contains(index: Int): Boolean = index >= location && index < end
@@ -316,12 +332,54 @@ class SpeechManager<Index : Any>(
             state.value = SpeechState.Stopped
             return
         }
-        val startOffset = if (target is StartTarget.PageTextOffset && page == currentIndex) {
-            sentenceStartOffset(target.offsetForPageText(pageText(page)), segments(page))
-        } else {
-            0
+
+        val source = when (target) {
+            is StartTarget.ReaderSelection -> target.source
+            is StartTarget.Resume -> (target.position as? ReadAloudResumePosition.Reader)?.source
+            else -> null
         }
-        beginPlayback(page, startOffset)
+        if (source != null) {
+            val sdtPosition = positionMapper?.sdtPosition(source)
+            val offset = sdtPosition?.let { SpeechDocumentParser.pageTextOffset(it.start, segments(page)) }
+            if (offset != null) {
+                beginPlayback(page, sentenceStartOffset(offset, segments(page)))
+                return
+            }
+        }
+
+        if (target is StartTarget.PageTextOffset && page == currentIndex) {
+            beginPlayback(page, sentenceStartOffset(target.offsetForPageText(pageText(page)), segments(page)))
+            return
+        }
+        beginPlaybackAtReaderPosition(page)
+    }
+
+    private fun beginPlaybackAtReaderPosition(page: Index) {
+        val delegate = delegate
+        if (delegate == null) {
+            state.value = SpeechState.Stopped
+            return
+        }
+        scope.launch {
+            val blockIndex = try {
+                delegate.readAloudVisibleStartBlockIndex()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "SpeechManager: can't get the visible block index")
+                null
+            }
+            if (state.value != SpeechState.Initializing) return@launch
+            beginPlayback(page, startOffset(blockIndex, page))
+        }
+    }
+
+    private fun startOffset(blockIndex: Int?, page: Index): Int {
+        if (blockIndex == null) return 0
+        val index = (paragraphIndicesByPage[page] ?: emptyList()).firstOrNull {
+            (paragraphs[it].sdtSpans.lastOrNull()?.end?.firstOrNull() ?: Int.MIN_VALUE) >= blockIndex
+        } ?: return 0
+        return paragraphs[index].pageOffset
     }
 
     private fun beginPlayback(page: Index, startOffset: Int) {
@@ -821,15 +879,33 @@ class SpeechManager<Index : Any>(
             Timber.e(e, "SpeechManager: structured document text extraction failed")
             return false
         }
-        val parsed = withContext(dispatchers.default) {
-            try {
-                SpeechDocumentParser.parse(pack.materialize())
-            } catch (e: Exception) {
-                Timber.e(e, "SpeechManager: could not parse structured document text")
-                SpeechDocumentParser.ParsedDocument(paragraphs = emptyList(), language = null)
+        if (delegate.readAloudUsesSDTSegments) {
+            val built = withContext(dispatchers.default) {
+                try {
+                    val materialized = pack.materialize()
+                    Triple(
+                        SDTReadAloudSegments.segments(materialized),
+                        SpeechDocumentParser.language(materialized),
+                        SDTPositionMapper.create(materialized),
+                    )
+                } catch (e: Exception) {
+                    Timber.e(e, "SpeechManager: could not build read aloud segments")
+                    Triple(emptyList(), null, null)
+                }
             }
+            positionMapper = built.third
+            store(built.first, built.second)
+        } else {
+            val parsed = withContext(dispatchers.default) {
+                try {
+                    SpeechDocumentParser.parse(pack.materialize())
+                } catch (e: Exception) {
+                    Timber.e(e, "SpeechManager: could not parse structured document text")
+                    SpeechDocumentParser.ParsedDocument(paragraphs = emptyList(), language = null)
+                }
+            }
+            store(parsed)
         }
-        store(parsed)
         documentLoaded = true
         Timber.i("SpeechManager: extracted ${paragraphs.size} paragraph(s) in ${System.currentTimeMillis() - startTime}ms")
         return true
@@ -856,5 +932,58 @@ class SpeechManager<Index : Any>(
         paragraphs = newParagraphs
         paragraphIndicesByPage = indicesByPage
         documentLanguage = parsed.language
+    }
+
+    private fun store(segments: List<SDTSpeechSegment>, language: String?) {
+        val page = delegate?.pageIndex(0)
+        if (page == null) {
+            paragraphs = emptyList()
+            paragraphIndicesByPage = emptyMap()
+            documentLanguage = language
+            return
+        }
+
+        val storedParagraphs = mutableListOf<SpeechParagraph<Index>>()
+        var pageLength = 0
+        val text = StringBuilder()
+        var spans = mutableListOf<SpeechDocumentParser.SDTSpan>()
+
+        fun flush() {
+            if (text.isEmpty()) return
+            val offset = if (pageLength == 0) 0 else pageLength + SpeechDocumentParser.segmentSeparator.length
+            pageLength = offset + text.length
+            storedParagraphs.add(
+                SpeechParagraph(
+                    text = text.toString(),
+                    page = page,
+                    pageOffset = offset,
+                    rects = emptyList(),
+                    charRects = emptyList(),
+                    sdtSpans = spans,
+                )
+            )
+            text.clear()
+            spans = mutableListOf()
+        }
+
+        for (segment in segments) {
+            if (segment.text.isEmpty()) continue
+            if (segment.isParagraphStart) flush()
+            if (text.isNotEmpty()) text.append(' ')
+            val start = text.length
+            text.append(segment.text)
+            spans.add(
+                SpeechDocumentParser.SDTSpan(
+                    range = TextRange(start, text.length - start),
+                    start = segment.start,
+                    end = segment.end,
+                )
+            )
+        }
+        flush()
+
+        paragraphs = storedParagraphs
+        paragraphIndicesByPage = mapOf(page to storedParagraphs.indices.toList())
+        documentLanguage = language
     }
 }

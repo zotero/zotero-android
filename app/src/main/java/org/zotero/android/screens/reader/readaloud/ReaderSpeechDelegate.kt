@@ -24,19 +24,30 @@ class ReaderSpeechDelegate(
 
     override val documentPassword: String? = null
 
-    override fun getCurrentPageIndex(): Int = currentPage()
+    override val readAloudUsesSDTSegments: Boolean
+        get() = fileType != ReaderFileType.PDF
+
+    override suspend fun readAloudVisibleStartBlockIndex(): Int? {
+        if (fileType == ReaderFileType.PDF) return null
+        return bridge?.getStartBlockIndex()
+    }
+
+    override fun getCurrentPageIndex(): Int = if (fileType == ReaderFileType.PDF) currentPage() else 0
 
     override fun getNextPageIndex(currentPageIndex: Int): Int? {
+        if (fileType != ReaderFileType.PDF) return null
         val count = pagesCount() ?: return null
         return if (currentPageIndex + 1 < count) currentPageIndex + 1 else null
     }
 
     override fun getPreviousPageIndex(currentPageIndex: Int): Int? {
+        if (fileType != ReaderFileType.PDF) return null
         return if (currentPageIndex > 0) currentPageIndex - 1 else null
     }
 
     override fun pageIndex(structuredDocumentTextPage: Int): Int? {
         if (structuredDocumentTextPage < 0) return null
+        if (fileType != ReaderFileType.PDF) return if (structuredDocumentTextPage == 0) 0 else null
         val count = pagesCount()
         if (count != null && structuredDocumentTextPage >= count) return null
         return structuredDocumentTextPage

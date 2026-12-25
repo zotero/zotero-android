@@ -143,7 +143,7 @@ private fun DescriptionBullets(state: ReadAloudVoiceSelectionState) {
 }
 
 @Composable
-private fun LanguageRow(
+internal fun LanguageRow(
     state: ReadAloudVoiceSelectionState,
     onClick: (automaticTitle: String, title: String) -> Unit,
 ) {
@@ -179,7 +179,7 @@ private fun LanguageRow(
     }
 }
 
-private fun LazyListScope.regionSection(
+internal fun LazyListScope.regionSection(
     state: ReadAloudVoiceSelectionState,
     onRegionSelected: (String) -> Unit,
 ) {

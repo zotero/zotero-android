@@ -41,6 +41,7 @@ class ReaderReadAloudHandler @Inject constructor(
     private var libraryId: LibraryIdentifier? = null
     private var voiceLanguage: String? = null
     private var wasPlayingBeforeVoiceChange = false
+    private var isVoicePickerOpen = false
     private val positionStoreDebounceMillis = 3000L
     private var lastSpeakingPosition: ReadAloudResumePosition? = null
     private var pendingPosition: ReadAloudResumePosition? = null
@@ -132,6 +133,7 @@ class ReaderReadAloudHandler @Inject constructor(
         val state = manager.state.value
         wasPlayingBeforeVoiceChange = state.isSpeakingOrLoading || state.isOutOfCredits
         manager.pause()
+        isVoicePickerOpen = true
         return ReadAloudVoiceSelectionArgs(
             initialVoice = voice,
             language = manager.language,
@@ -140,7 +142,23 @@ class ReaderReadAloudHandler @Inject constructor(
         )
     }
 
-    fun onVoiceChange(change: ReadAloudVoiceChange) {
+    fun onVoiceSelectionResult(change: ReadAloudVoiceChange?) {
+        if (!isVoicePickerOpen) {
+            onOnboardingResult(change)
+            return
+        }
+        isVoicePickerOpen = false
+        if (change != null) {
+            onVoiceChange(change)
+            return
+        }
+        if (wasPlayingBeforeVoiceChange) {
+            wasPlayingBeforeVoiceChange = false
+            speechManager?.resume()
+        }
+    }
+
+    private fun onVoiceChange(change: ReadAloudVoiceChange) {
         saveSpeechLanguage(change.preferredLanguage)
         val manager = speechManager ?: return
         manager.set(change.voice, change.preferredLanguage)

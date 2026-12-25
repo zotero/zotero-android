@@ -1930,7 +1930,13 @@ class ReaderViewModel @Inject constructor(
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     fun onEvent(result: ReadAloudVoiceSelectionResult) {
-        readAloudHandler.onOnboardingResult(result.change)
+        readAloudHandler.onVoiceSelectionResult(result.change)
+    }
+
+    fun showReadAloudVoicePicker() {
+        val args = readAloudHandler.prepareVoiceChange() ?: return
+        ScreenArguments.readAloudVoiceSelectionArgs = args
+        triggerEffect(ReaderViewEffect.ShowReadAloudVoicePicker)
     }
 
     fun onReadAloudDowngrade() = readAloudHandler.downgradeVoice()
@@ -2564,6 +2570,10 @@ class ReaderViewModel @Inject constructor(
     )
 
     private val readAloudBridge = object : ReaderReadAloudBridge {
+        override suspend fun getStartBlockIndex(): Int? {
+            return readerWebCallChainExecutor.getReadAloudStartBlockIndex()
+        }
+
         override fun setSDTPack(bytes: ByteArray, packVersion: Int, schemaMajorVersion: Int) {
             viewModelScope.launch {
                 readerWebCallChainExecutor.setSDTPack(
@@ -2975,6 +2985,7 @@ sealed class ReaderViewEffect : ViewEffect {
     object NavigateToTagPickerScreen : ReaderViewEffect()
     object ShowReaderColorPicker : ReaderViewEffect()
     object ShowReadAloudOnboarding : ReaderViewEffect()
+    object ShowReadAloudVoicePicker : ReaderViewEffect()
     data class ShowReaderSettings(val params: String) : ReaderViewEffect()
     data class ShowPdfAnnotationAndUpdateAnnotationsList(
         val scrollToIndex: Int,

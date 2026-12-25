@@ -1,6 +1,7 @@
 package org.zotero.android.screens.reader.readaloud
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ internal fun ReadAloudControlsBar(
     onPause: () -> Unit,
     onForward: () -> Unit,
     onDowngrade: () -> Unit,
+    onRemainingTimeClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -63,7 +65,7 @@ internal fun ReadAloudControlsBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(modifier = Modifier.width(sideSlotWidth)) {
-                controls.remainingTimeText?.let { RemainingTimeLabel(it) }
+                controls.remainingTimeText?.let { RemainingTimeLabel(it, onClick = onRemainingTimeClick) }
             }
             ReadAloudPlaybackButtons(
                 controls = controls,
@@ -83,8 +85,11 @@ private fun ReadAloudControlsState.Downgrade.titleRes(): Int = when (this) {
 }
 
 @Composable
-private fun RemainingTimeLabel(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun RemainingTimeLabel(text: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Icon(
             modifier = Modifier.size(16.dp),
             painter = painterResource(Drawables.speech_clock),

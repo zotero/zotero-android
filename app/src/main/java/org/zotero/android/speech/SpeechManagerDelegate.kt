@@ -14,8 +14,10 @@ interface SpeechManagerDelegate<Index : Any> {
     fun getPreviousPageIndex(currentPageIndex: Index): Index?
     fun pageIndex(structuredDocumentTextPage: Int): Index?
     fun structuredDocumentTextPage(pageIndex: Index): Int?
+    val readAloudUsesSDTSegments: Boolean get() = false
     fun readAloudLoaded(sdtPackBytes: ByteArray, packVersion: Int, schemaMajorVersion: Int) {
     }
+    suspend fun readAloudVisibleStartBlockIndex(): Int? = null
     fun moved(pageIndex: Index, previousPageIndex: Index)
     fun focusPage(pageIndex: Index)
     fun readAloudHighlightChanged(position: ReadAloudPosition, pageIndex: Index)

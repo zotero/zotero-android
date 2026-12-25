@@ -64,6 +64,7 @@ internal fun ReaderScreen(
     navigateToReaderColorPicker: () -> Unit,
     navigateToReaderSettings: (args: String) -> Unit,
     navigateToReadAloudOnboarding: () -> Unit,
+    navigateToReadAloudVoicePicker: () -> Unit,
     onOpenWebpage: (url: String) -> Unit,
     viewModel: ReaderViewModel = hiltViewModel(),
 ) {
@@ -146,6 +147,10 @@ internal fun ReaderScreen(
 
                 is ReaderViewEffect.ShowReadAloudOnboarding -> {
                     navigateToReadAloudOnboarding()
+                }
+
+                is ReaderViewEffect.ShowReadAloudVoicePicker -> {
+                    navigateToReadAloudVoicePicker()
                 }
 
                 is ReaderViewEffect.ShowReaderSettings -> {
@@ -233,6 +238,7 @@ internal fun ReaderScreen(
                         onPause = viewModel::onReadAloudPause,
                         onForward = viewModel::onReadAloudSkipForward,
                         onDowngrade = viewModel::onReadAloudDowngrade,
+                        onRemainingTimeClick = viewModel::showReadAloudVoicePicker,
                     )
                 }
             },

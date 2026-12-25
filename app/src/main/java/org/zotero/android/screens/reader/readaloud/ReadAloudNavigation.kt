@@ -13,6 +13,7 @@ import org.zotero.android.uicomponents.singlepicker.SinglePickerScreen
 private object ReadAloudDestinations {
     const val ONBOARDING = "readAloudOnboarding"
     const val LANGUAGE_PICKER = "readAloudLanguagePicker"
+    const val VOICE_PICKER = "readAloudVoicePicker"
 }
 
 internal fun NavGraphBuilder.readAloudOnboardingDialog(navigation: ZoteroNavigation) {
@@ -23,6 +24,17 @@ internal fun NavGraphBuilder.readAloudOnboardingDialog(navigation: ZoteroNavigat
         route = ReadAloudDestinations.ONBOARDING,
     ) {
         ReadAloudOnboardingScreen(
+            onBack = navigation.navController::popBackStack,
+            navigateToLanguagePicker = navigation::toReadAloudLanguagePicker,
+        )
+    }
+    dialogFixedDimens(
+        modifier = Modifier
+            .height(640.dp)
+            .width(420.dp),
+        route = ReadAloudDestinations.VOICE_PICKER,
+    ) {
+        ReadAloudVoicePickerScreen(
             onBack = navigation.navController::popBackStack,
             navigateToLanguagePicker = navigation::toReadAloudLanguagePicker,
         )
@@ -44,6 +56,12 @@ internal fun NavGraphBuilder.readAloudOnboardingScreen(navigation: ZoteroNavigat
             navigateToLanguagePicker = navigation::toReadAloudLanguagePicker,
         )
     }
+    composable(route = ReadAloudDestinations.VOICE_PICKER) {
+        ReadAloudVoicePickerScreen(
+            onBack = navigation.navController::popBackStack,
+            navigateToLanguagePicker = navigation::toReadAloudLanguagePicker,
+        )
+    }
     composable(route = ReadAloudDestinations.LANGUAGE_PICKER) {
         SinglePickerScreen(onCloseClicked = navigation.navController::popBackStack)
     }
@@ -51,6 +69,10 @@ internal fun NavGraphBuilder.readAloudOnboardingScreen(navigation: ZoteroNavigat
 
 internal fun ZoteroNavigation.toReadAloudOnboarding() {
     navController.navigate(ReadAloudDestinations.ONBOARDING)
+}
+
+internal fun ZoteroNavigation.toReadAloudVoicePicker() {
+    navController.navigate(ReadAloudDestinations.VOICE_PICKER)
 }
 
 private fun ZoteroNavigation.toReadAloudLanguagePicker() {

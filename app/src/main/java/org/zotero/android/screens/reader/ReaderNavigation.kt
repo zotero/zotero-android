@@ -25,6 +25,7 @@ import org.zotero.android.screens.reader.filter.toReaderFilterScreen
 import org.zotero.android.screens.reader.readaloud.readAloudOnboardingDialog
 import org.zotero.android.screens.reader.readaloud.readAloudOnboardingScreen
 import org.zotero.android.screens.reader.readaloud.toReadAloudOnboarding
+import org.zotero.android.screens.reader.readaloud.toReadAloudVoicePicker
 import org.zotero.android.screens.reader.settings.ReaderSettingsScreen
 
 internal const val ARG_READER_SCREEN = "readerArgs"
@@ -47,6 +48,7 @@ internal fun NavGraphBuilder.readerNavScreensForTablet(
         navigateToReaderColorPicker = navigation::toReaderColorPicker,
         navigateToReaderSettings = navigation::toReaderSettings,
         navigateToReadAloudOnboarding = navigation::toReadAloudOnboarding,
+        navigateToReadAloudVoicePicker = navigation::toReadAloudVoicePicker,
         onOpenWebpage = onOpenWebpage,
 
     )
@@ -125,6 +127,7 @@ internal fun NavGraphBuilder.readerNavScreensForPhone(
         navigateToReaderColorPicker = navigation::toReaderColorPicker,
         navigateToReaderSettings = navigation::toReaderSettings,
         navigateToReadAloudOnboarding = navigation::toReadAloudOnboarding,
+        navigateToReadAloudVoicePicker = navigation::toReadAloudVoicePicker,
         onOpenWebpage = onOpenWebpage,
     )
     readAloudOnboardingScreen(navigation)
@@ -139,6 +142,7 @@ private fun NavGraphBuilder.readerScreen(
     navigateToReaderColorPicker: () -> Unit,
     navigateToReaderSettings: (args: String) -> Unit,
     navigateToReadAloudOnboarding: () -> Unit,
+    navigateToReadAloudVoicePicker: () -> Unit,
     onOpenWebpage: (url: String) -> Unit,
 ) {
     composable(
@@ -157,6 +161,7 @@ private fun NavGraphBuilder.readerScreen(
             navigateToReaderColorPicker = navigateToReaderColorPicker,
             navigateToReaderSettings = navigateToReaderSettings,
             navigateToReadAloudOnboarding = navigateToReadAloudOnboarding,
+            navigateToReadAloudVoicePicker = navigateToReadAloudVoicePicker,
             onOpenWebpage = onOpenWebpage
         )
     }
