@@ -22,12 +22,9 @@ import org.zotero.android.screens.reader.annotationmore.toReaderAnnotationMoreSc
 import org.zotero.android.screens.reader.colorpicker.ReaderColorPickerScreen
 import org.zotero.android.screens.reader.filter.ReaderFilterNavigation
 import org.zotero.android.screens.reader.filter.toReaderFilterScreen
-import org.zotero.android.screens.reader.settings.ReaderSettingsScreen
 
 internal const val ARG_READER_SCREEN = "readerArgs"
 internal const val ARG_READER_SCREEN_ENCODED_FILE_PATH_ARG = "readerFilePathArgs"
-
-internal const val ARG_READER_SETTINGS_SCREEN = "readerSettingsArgs"
 
 internal fun NavGraphBuilder.readerNavScreensForTablet(
     navigateToTagPicker: () -> Unit,
@@ -42,7 +39,6 @@ internal fun NavGraphBuilder.readerNavScreensForTablet(
         navigateToReaderAnnotation = navigation::toReaderAnnotationNavigation,
         navigateToReaderAnnotationMore = navigation::toReaderAnnotationMoreNavigation,
         navigateToReaderColorPicker = navigation::toReaderColorPicker,
-        navigateToReaderSettings = navigation::toReaderSettings,
         onOpenWebpage = onOpenWebpage,
 
     )
@@ -56,18 +52,6 @@ internal fun NavGraphBuilder.readerNavScreensForTablet(
             args = ScreenArguments.readerFilterArgs,
             onBack = navigation::onBack
         )
-    }
-
-    dialogFixedDimens(
-        modifier = Modifier
-            .height(500.dp)
-            .width(420.dp),
-        route = "${ReaderDestinations.READER_SETTINGS}/{$ARG_READER_SETTINGS_SCREEN}",
-        arguments = listOf(
-            navArgument(ARG_READER_SETTINGS_SCREEN) { type = NavType.StringType },
-        ),
-    ) {
-        ReaderSettingsScreen(args = null, onBack = navController::popBackStack)
     }
 
     dialogFixedDimens(
@@ -118,7 +102,6 @@ internal fun NavGraphBuilder.readerNavScreensForPhone(
         navigateToReaderAnnotation = navigation::toReaderAnnotationScreen,
         navigateToReaderAnnotationMore = navigation::toReaderAnnotationMoreScreen,
         navigateToReaderColorPicker = navigation::toReaderColorPicker,
-        navigateToReaderSettings = navigation::toReaderSettings,
         onOpenWebpage = onOpenWebpage,
     )
 }
@@ -130,7 +113,6 @@ private fun NavGraphBuilder.readerScreen(
     navigateToReaderAnnotation: () -> Unit,
     navigateToReaderAnnotationMore: () -> Unit,
     navigateToReaderColorPicker: () -> Unit,
-    navigateToReaderSettings: (args: String) -> Unit,
     onOpenWebpage: (url: String) -> Unit,
 ) {
     composable(
@@ -147,7 +129,6 @@ private fun NavGraphBuilder.readerScreen(
             navigateToReaderAnnotation = navigateToReaderAnnotation,
             navigateToReaderAnnotationMore = navigateToReaderAnnotationMore,
             navigateToReaderColorPicker = navigateToReaderColorPicker,
-            navigateToReaderSettings = navigateToReaderSettings,
             onOpenWebpage = onOpenWebpage
         )
     }
@@ -161,7 +142,6 @@ private object ReaderDestinations {
     const val READER_ANNOTATION_MORE_NAVIGATION = "readerAnnotationMoreNavigation"
     const val READER_COLOR_PICKER = "readerColorPicker"
     const val READER_ANNOTATION_NAVIGATION = "readerAnnotationNavigation"
-    const val READER_SETTINGS = "readerSettings"
 }
 
 private var isReaderSessionOpen = false
@@ -200,8 +180,4 @@ private fun ZoteroNavigation.toReaderColorPicker() {
 
 private fun ZoteroNavigation.toReaderFilterNavigation() {
     navController.navigate(ReaderDestinations.READER_FILTER_NAVIGATION)
-}
-
-private fun ZoteroNavigation.toReaderSettings(args: String) {
-    navController.navigate("${ReaderDestinations.READER_SETTINGS}/$args")
 }

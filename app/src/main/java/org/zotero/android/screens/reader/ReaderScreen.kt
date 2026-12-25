@@ -70,7 +70,6 @@ internal fun ReaderScreen(
     navigateToReaderAnnotation: () -> Unit,
     navigateToReaderAnnotationMore: () -> Unit,
     navigateToReaderColorPicker: () -> Unit,
-    navigateToReaderSettings: (args: String) -> Unit,
     onOpenWebpage: (url: String) -> Unit,
     viewModel: ReaderViewModel = hiltViewModel(),
 ) {
@@ -149,10 +148,6 @@ internal fun ReaderScreen(
 
                 is ReaderViewEffect.ShowReaderColorPicker -> {
                     navigateToReaderColorPicker()
-                }
-
-                is ReaderViewEffect.ShowReaderSettings -> {
-                    navigateToReaderSettings(consumedEffect.params)
                 }
 
                 is ReaderViewEffect.ShowPdfAnnotationAndUpdateAnnotationsList -> {

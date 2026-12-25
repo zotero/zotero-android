@@ -1,6 +1,6 @@
 package org.zotero.android.screens.reader.settings
 
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -16,7 +16,7 @@ internal fun ReaderSettingsTable(
 ) {
     LazyColumn(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
     ) {
         readerSettingsSettingRow(
             titleResId = Strings.pdf_settings_appearance_title,

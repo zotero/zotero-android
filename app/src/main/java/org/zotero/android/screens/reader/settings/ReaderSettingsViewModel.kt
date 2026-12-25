@@ -1,6 +1,5 @@
 package org.zotero.android.screens.reader.settings
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -12,11 +11,8 @@ import org.greenrobot.eventbus.EventBus
 import org.zotero.android.architecture.BaseViewModel2
 import org.zotero.android.architecture.ViewEffect
 import org.zotero.android.architecture.ViewState
-import org.zotero.android.architecture.navigation.NavigationParamsMarshaller
-import org.zotero.android.architecture.require
 import org.zotero.android.pdf.data.PdfReaderCurrentThemeEventStream
 import org.zotero.android.pdf.data.PdfReaderThemeDecider
-import org.zotero.android.screens.reader.ARG_READER_SETTINGS_SCREEN
 import org.zotero.android.screens.reader.data.ReaderFileType
 import org.zotero.android.screens.reader.settings.data.PageAppearanceMode
 import org.zotero.android.screens.reader.settings.data.PageLayoutFlowMode
@@ -26,7 +22,6 @@ import org.zotero.android.screens.reader.settings.data.ReaderSettings
 import org.zotero.android.screens.reader.settings.data.ReaderSettingsArgs
 import org.zotero.android.screens.reader.settings.data.ReaderSettingsChangeResult
 import org.zotero.android.screens.reader.settings.data.ReaderSettingsOptions
-import java.nio.charset.StandardCharsets
 import kotlin.math.roundToInt
 import javax.inject.Inject
 
@@ -34,14 +29,7 @@ import javax.inject.Inject
 internal class ReaderSettingsViewModel @Inject constructor(
     private val pdfReaderCurrentThemeEventStream: PdfReaderCurrentThemeEventStream,
     private val pdfReaderThemeDecider: PdfReaderThemeDecider,
-    private val navigationParamsMarshaller: NavigationParamsMarshaller,
-    stateHandle: SavedStateHandle,
 ) : BaseViewModel2<ReaderSettingsViewState, ReaderSettingsViewEffect>(ReaderSettingsViewState()) {
-
-    private val screenArgs: ReaderSettingsArgs by lazy {
-        val argsEncoded = stateHandle.get<String>(ARG_READER_SETTINGS_SCREEN).require()
-        navigationParamsMarshaller.decodeObjectFromBase64(argsEncoded, StandardCharsets.UTF_8)
-    }
 
     private lateinit var readerSettings: ReaderSettings
     private var pdfReaderThemeCancellable: Job? = null
@@ -59,8 +47,8 @@ internal class ReaderSettingsViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    fun init(args: ReaderSettingsArgs?) {
-        val loadedArgs = args ?: screenArgs
+    fun init(args: ReaderSettingsArgs) {
+        val loadedArgs = args
         initOnce {
             updateState {
                 copy(isDark = pdfReaderCurrentThemeEventStream.currentValue()!!.isDark)

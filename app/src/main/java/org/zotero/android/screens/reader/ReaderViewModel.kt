@@ -2746,13 +2746,8 @@ class ReaderViewModel @Inject constructor(
             fileType = viewState.fileType,
             readingModeEnabled = viewState.readingModeEnabled,
         )
-        val params = navigationParamsMarshaller.encodeObjectToBase64(args)
-        if (isTablet) {
-            triggerEffect(ReaderViewEffect.ShowReaderSettings(params))
-        } else {
-            updateState {
-                copy(readerSettingsArgs = args)
-            }
+        updateState {
+            copy(readerSettingsArgs = args)
         }
     }
 
@@ -3071,7 +3066,6 @@ sealed class ReaderViewEffect : ViewEffect {
     object ShowReaderAnnotationMore : ReaderViewEffect()
     object NavigateToTagPickerScreen : ReaderViewEffect()
     object ShowReaderColorPicker : ReaderViewEffect()
-    data class ShowReaderSettings(val params: String) : ReaderViewEffect()
     data class ShowPdfAnnotationAndUpdateAnnotationsList(
         val scrollToIndex: Int,
         val showAnnotationPopup: Boolean
